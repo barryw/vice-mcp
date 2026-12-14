@@ -9797,6 +9797,314 @@ TEST(keyboard_chord_left_adds_shift)
     ASSERT_TRUE(has_crsr);
 }
 
+/* -------------------------------------------------------------------------
+ * Hold durations are counted in emulated frames
+ *
+ * vsync_do_vsync() runs execute_vsync_callbacks(), which loops until the
+ * queue is empty. A vsync callback that registers itself from inside a
+ * callback therefore runs again and again in the same vsync: counting the
+ * frames of a hold there used the whole hold up in one frame, and a
+ * hold_frames=300 request released its key after about 0.011 s. The frame
+ * count now happens in a main CPU trap, at the next instruction boundary.
+ *
+ * These tests run the machine the way the emulator does: one vsync that
+ * drains its callbacks, then the instruction boundary that runs the traps.
+ * ------------------------------------------------------------------------- */
+
+extern int test_vsync_run_drain(void);
+extern int test_keyboard_keyarr_down(int row, int col);
+extern int test_keyboard_key_releases(void);
+extern uint16_t test_joystick_get_value(unsigned int joyport);
+extern void test_input_state_reset(void);
+
+/* One frame of the machine: the vsync drains its callbacks (a callback that
+ * queues another is run again in the same vsync), then the CPU reaches the
+ * next instruction boundary and runs the traps the callbacks queued. */
+static void test_frame_run(void)
+{
+    test_traps_defer(1);
+    test_vsync_run_drain();
+    test_traps_run();
+    test_traps_defer(0);
+}
+
+/* Back to nothing pressed, no frames run and nothing queued */
+static void input_test_reset(void)
+{
+    test_traps_defer(0);
+    test_traps_run();
+    mcp_input_test_reset_pending();
+    test_vsync_reset();
+    test_input_state_reset();
+}
+
+/* A reply's auto-release flag */
+static int reply_has_flag(cJSON *response, const char *name)
+{
+    cJSON *item = response ? cJSON_GetObjectItem(response, name) : NULL;
+
+    return item != NULL && cJSON_IsTrue(item);
+}
+
+/* A 5-frame hold releases on the fifth emulated frame and not before: one
+ * vsync is one frame of the hold, not all of it. This is the regression the
+ * qualification measured as hold_frames=300 released after 0.011 s. */
+TEST(keyboard_matrix_hold_counts_one_frame_per_vsync)
+{
+    cJSON *params, *response;
+    int frame;
+
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "A");   /* matrix row 1, col 2 */
+    cJSON_AddNumberToObject(params, "hold_frames", 5);
+    response = mcp_tool_keyboard_matrix(params);
+    cJSON_Delete(params);
+
+    ASSERT_TRUE(reply_has_flag(response, "auto_release_scheduled"));
+    cJSON_Delete(response);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    for (frame = 1; frame <= 4; frame++) {
+        test_frame_run();
+        ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+    }
+
+    test_frame_run();          /* the fifth frame */
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 0);
+    ASSERT_INT_EQ(test_vsync_pending(), 0);
+
+    input_test_reset();
+}
+
+/* The hold_frames=300 case that was measured: 300 emulated frames, one per
+ * vsync, before the key comes up. */
+TEST(keyboard_matrix_hold_300_frames_is_300_vsyncs)
+{
+    cJSON *params;
+    int frame;
+
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "A");
+    cJSON_AddNumberToObject(params, "hold_frames", 300);
+    cJSON_Delete(mcp_tool_keyboard_matrix(params));
+    cJSON_Delete(params);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    for (frame = 1; frame <= 299; frame++) {
+        test_frame_run();
+    }
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    test_frame_run();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 0);
+
+    input_test_reset();
+}
+
+/* vice.keyboard.key_press holds its own pool, counted the same way. */
+TEST(keyboard_key_press_hold_counts_frames)
+{
+    cJSON *params, *response;
+    int frame;
+
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "a");
+    cJSON_AddNumberToObject(params, "hold_frames", 4);
+    response = mcp_tool_keyboard_key_press(params);
+    cJSON_Delete(params);
+
+    ASSERT_TRUE(reply_has_flag(response, "auto_release_scheduled"));
+    cJSON_Delete(response);
+    ASSERT_INT_EQ(test_keyboard_key_presses(), 1);
+    ASSERT_INT_EQ(test_keyboard_key_releases(), 0);
+
+    for (frame = 1; frame <= 3; frame++) {
+        test_frame_run();
+        ASSERT_INT_EQ(test_keyboard_key_releases(), 0);
+    }
+
+    test_frame_run();
+    ASSERT_INT_EQ(test_keyboard_key_releases(), 1);
+
+    input_test_reset();
+}
+
+/* A joystick tap centers when its frames have run, not in the frame it was
+ * made in. */
+TEST(joystick_tap_duration_counts_frames)
+{
+    cJSON *params, *response;
+    int frame;
+
+    test_resources_set("JoyPort1Device", 1);   /* JOYPORT_ID_JOYSTICK */
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddNumberToObject(params, "port", 1);
+    cJSON_AddStringToObject(params, "direction", "up");
+    cJSON_AddNumberToObject(params, "duration_frames", 3);
+    response = mcp_tool_joystick_tap(params);
+    cJSON_Delete(params);
+
+    ASSERT_TRUE(reply_has_flag(response, "auto_center_scheduled"));
+    cJSON_Delete(response);
+    ASSERT_TRUE(test_joystick_get_value(0) != 0);
+
+    for (frame = 1; frame <= 2; frame++) {
+        test_frame_run();
+        ASSERT_TRUE(test_joystick_get_value(0) != 0);
+    }
+
+    test_frame_run();
+    ASSERT_INT_EQ(test_joystick_get_value(0), 0);
+
+    input_test_reset();
+    test_resources_reset();
+}
+
+/* Holds that overlap release in their own frame: the shorter one first, and
+ * each pool keeps its own count. */
+TEST(overlapping_holds_release_in_frame_order)
+{
+    cJSON *params;
+
+    test_resources_set("JoyPort1Device", 1);
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "A");    /* row 1, col 2 */
+    cJSON_AddNumberToObject(params, "hold_frames", 2);
+    cJSON_Delete(mcp_tool_keyboard_matrix(params));
+    cJSON_Delete(params);
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "B");    /* row 3, col 4 */
+    cJSON_AddNumberToObject(params, "hold_frames", 6);
+    cJSON_Delete(mcp_tool_keyboard_matrix(params));
+    cJSON_Delete(params);
+
+    params = cJSON_CreateObject();
+    cJSON_AddNumberToObject(params, "port", 1);
+    cJSON_AddBoolToObject(params, "fire", 1);
+    cJSON_AddNumberToObject(params, "duration_frames", 4);
+    cJSON_Delete(mcp_tool_joystick_tap(params));
+    cJSON_Delete(params);
+
+    test_frame_run();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 1);
+    ASSERT_TRUE(test_joystick_get_value(0) != 0);
+
+    test_frame_run();                       /* A: 2 frames */
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 0);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 1);
+
+    test_frame_run();
+    test_frame_run();                       /* joystick: 4 frames */
+    ASSERT_INT_EQ(test_joystick_get_value(0), 0);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 1);
+
+    test_frame_run();
+    test_frame_run();                       /* B: 6 frames */
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 0);
+    ASSERT_INT_EQ(test_vsync_pending(), 0);
+
+    input_test_reset();
+    test_resources_reset();
+}
+
+/* A chord holds all of its keys for the same number of frames. */
+TEST(keyboard_chord_hold_counts_frames)
+{
+    cJSON *params, *keys, *response;
+
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    keys = cJSON_CreateArray();
+    cJSON_AddItemToArray(keys, cJSON_CreateString("A"));
+    cJSON_AddItemToArray(keys, cJSON_CreateString("B"));
+    cJSON_AddItemToObject(params, "keys", keys);
+    cJSON_AddNumberToObject(params, "hold_frames", 4);
+    response = mcp_tool_keyboard_chord(params);
+    cJSON_Delete(params);
+
+    ASSERT_TRUE(reply_has_flag(response, "auto_release_scheduled"));
+    cJSON_Delete(response);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 1);
+
+    test_frame_run();
+    test_frame_run();
+    test_frame_run();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 1);
+
+    test_frame_run();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 0);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 0);
+
+    input_test_reset();
+}
+
+/* The same key held twice in a row: each press gets its own frames, and the
+ * second hold does not end with the first one. */
+TEST(repeated_holds_release_each_time)
+{
+    cJSON *params;
+    int round;
+
+    input_test_reset();
+
+    for (round = 1; round <= 2; round++) {
+        params = cJSON_CreateObject();
+        cJSON_AddStringToObject(params, "key", "A");
+        cJSON_AddNumberToObject(params, "hold_frames", 3);
+        cJSON_Delete(mcp_tool_keyboard_matrix(params));
+        cJSON_Delete(params);
+
+        ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+        test_frame_run();
+        ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+        test_frame_run();
+        ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+        test_frame_run();
+        ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 0);
+    }
+
+    input_test_reset();
+}
+
+/* A press with no hold still leaves the key down until it is released, and
+ * schedules no frame counting at all. */
+TEST(press_without_hold_leaves_key_down)
+{
+    cJSON *params, *response;
+
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "A");
+    response = mcp_tool_keyboard_matrix(params);
+    cJSON_Delete(params);
+    ASSERT_TRUE(response != NULL && cJSON_GetObjectItem(response, "code") == NULL);
+    ASSERT_TRUE(!reply_has_flag(response, "auto_release_scheduled"));
+    cJSON_Delete(response);
+
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+    ASSERT_INT_EQ(test_vsync_pending(), 0);
+    ASSERT_INT_EQ(test_traps_run(), 0);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    input_test_reset();
+}
+
 /* Test: memory_banks returns valid response (exercises error path fix) */
 TEST(memory_banks_returns_valid_response)
 {
@@ -10238,6 +10546,16 @@ int main(void)
     RUN_TEST(keyboard_matrix_accepts_lowercase_names);
     RUN_TEST(keyboard_matrix_up_presses_shift_and_crsr_down);
     RUN_TEST(keyboard_chord_left_adds_shift);
+
+    /* Hold durations are counted in emulated frames */
+    RUN_TEST(keyboard_matrix_hold_counts_one_frame_per_vsync);
+    RUN_TEST(keyboard_matrix_hold_300_frames_is_300_vsyncs);
+    RUN_TEST(keyboard_key_press_hold_counts_frames);
+    RUN_TEST(joystick_tap_duration_counts_frames);
+    RUN_TEST(overlapping_holds_release_in_frame_order);
+    RUN_TEST(keyboard_chord_hold_counts_frames);
+    RUN_TEST(repeated_holds_release_each_time);
+    RUN_TEST(press_without_hold_leaves_key_down);
 
     printf("\n=== Test Results ===\n");
     printf("Tests run:    %d\n", tests_run);

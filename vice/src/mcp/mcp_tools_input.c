@@ -28,6 +28,7 @@
 
 #include "arch/shared/hotkeys/vhkkeysyms.h"
 #include "charset.h"
+#include "interrupt.h"   /* For interrupt_maincpu_trigger_trap */
 #include "joyport/joyport.h"
 #include "joyport/joystick.h"
 #include "kbdbuf.h"
@@ -38,6 +39,7 @@
 
 /* Forward declarations for keyboard auto-release functions (defined later with matrix code) */
 static void mcp_keyboard_vsync_callback(void *unused);
+static void mcp_keyboard_frame_trap(uint16_t addr, void *data);
 static void mcp_keyboard_schedule_vsync_check(void);
 static int add_pending_vhk_key_release(signed long key_code, int modifiers, int frames);
 static int add_pending_joystick_center(unsigned int port, int frames);
@@ -754,26 +756,36 @@ static int vsync_callback_registered = 0;
 
 /* Forward declarations */
 static void mcp_keyboard_vsync_callback(void *unused);
+static void mcp_keyboard_frame_trap(uint16_t addr, void *data);
 static void mcp_keyboard_schedule_vsync_check(void);
 static int add_pending_vhk_key_release(signed long key_code, int modifiers, int frames);
 
 /**
- * Vsync callback to check and release pending keys.
+ * One emulated frame of the pending key releases, joystick centers and VHK
+ * keys: count it, and release whatever has waited its frames.
  *
- * This runs at frame boundaries (50/60 Hz), which is a safe context for
- * releasing keys. Unlike alarms, vsync callbacks don't conflict with
- * trap handlers.
+ * This runs from a main CPU trap, not from the vsync callback itself.
+ * vsync_do_vsync() runs execute_vsync_callbacks(), which loops until the
+ * queue is empty (vice/src/vsync.c), so a callback that registers itself
+ * from inside a callback runs again in the same vsync and never yields.
+ * Counting frames there used up a whole hold in one vsync: a hold_frames=300
+ * request released its key about one frame (0.011 s) after the press. The
+ * trap runs at the next instruction boundary, after the vsync has returned,
+ * so a registration made here waits for the next vsync.
+ * vice.frame.advance counts its frames the same way.
  *
  * Uses FRAME COUNTING instead of clock comparison to avoid infinite loops.
- * Each vsync decrements the frame counter. When it reaches 0, release the key.
- * This is simpler and more reliable than clock-based timing.
+ * Each frame decrements the frame counter. When it reaches 0, release the key.
+ * A frame is an emulated frame (one vsync), never host time: the hold does
+ * not change with the machine's speed, with warp mode, or while paused.
  */
-static void mcp_keyboard_vsync_callback(void *unused)
+static void mcp_keyboard_frame_trap(uint16_t addr, void *data)
 {
     int i;
     int still_pending = 0;
 
-    (void)unused;
+    (void)addr;
+    (void)data;
 
     /* Release all matrix keys whose frames have elapsed */
     for (i = 0; i < MAX_PENDING_KEY_RELEASES; i++) {
@@ -823,15 +835,25 @@ static void mcp_keyboard_vsync_callback(void *unused)
         }
     }
 
-    /* Clear the flag - we've processed this vsync */
+    /* Clear the flag - we've processed this frame */
     vsync_callback_registered = 0;
 
-    /* If there are still pending releases, register for the NEXT vsync.
-     * IMPORTANT: This registration happens AFTER we clear vsync_callback_registered,
-     * so the next vsync will trigger a new callback invocation. */
+    /* If there are still pending releases, register for the NEXT vsync. This
+     * runs at an instruction boundary, with no vsync callback running, so the
+     * registration is not drained again by the vsync that just ended. */
     if (still_pending) {
         mcp_keyboard_schedule_vsync_check();
     }
+}
+
+/**
+ * Vsync callback: a frame is over. Count it from the trap, not here (see
+ * mcp_keyboard_frame_trap() for why).
+ */
+static void mcp_keyboard_vsync_callback(void *unused)
+{
+    (void)unused;
+    interrupt_maincpu_trigger_trap(mcp_keyboard_frame_trap, NULL);
 }
 
 /**

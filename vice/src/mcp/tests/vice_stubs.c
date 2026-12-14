@@ -265,10 +265,18 @@ int test_keyboard_key_presses(void)
     return test_key_presses;
 }
 
+static int test_key_releases = 0;
+
 void keyboard_key_released(signed long key, int mod)
 {
     (void)key;
     (void)mod;
+    test_key_releases++;
+}
+
+int test_keyboard_key_releases(void)
+{
+    return test_key_releases;
 }
 
 /* Vsync callback stub - used for keyboard auto-release and frame advance.
@@ -329,6 +337,26 @@ void test_vsync_run_oldest(void)
     func(param);
 }
 
+/* Test helper: one vsync, the way the emulator runs it. vsync_do_vsync()
+ * calls execute_vsync_callbacks(), which loops until the queue is empty, so
+ * a callback that queues another runs it again in the same vsync. The guard
+ * keeps a self-registering callback from hanging the suite. Returns how many
+ * callbacks ran. */
+#define TEST_VSYNC_DRAIN_MAX 4096
+
+int test_vsync_run_drain(void)
+{
+    int ran = 0;
+
+    while (test_vsync_pending() > 0) {
+        test_vsync_run_oldest();
+        if (++ran >= TEST_VSYNC_DRAIN_MAX) {
+            break;
+        }
+    }
+    return ran;
+}
+
 /* Test helper: drop every queued callback */
 void test_vsync_reset(void)
 {
@@ -348,10 +376,20 @@ void joystick_set_value_absolute(unsigned int joyport, uint16_t value)
     (void)value;
 }
 
+/* The value each control port was last set to, as the guest would read it */
+static uint16_t test_joystick_value[2];
+
 void joystick_set_value_absolute_now(unsigned int joyport, uint16_t value)
 {
-    (void)joyport;
-    (void)value;
+    if (joyport < 2) {
+        test_joystick_value[joyport] = value;
+    }
+}
+
+/* Test helper: the value joystick port `joyport` (0-based) holds now */
+uint16_t test_joystick_get_value(unsigned int joyport)
+{
+    return joyport < 2 ? test_joystick_value[joyport] : 0;
 }
 
 static int paddle_set_calls;
@@ -928,13 +966,17 @@ void machine_set_restore_key(int value)
     (void)value;
 }
 
-/* Keyboard matrix stubs */
+/* Keyboard matrix stubs. The state is kept per position, as the guest's
+ * matrix scan would see it, so a test can tell a key that is down from one
+ * that was pressed and released. */
 static int test_keyarr_presses = 0;
+static int test_keyarr_state[8][8];
 
 void keyboard_set_keyarr(int row, int col, int value)
 {
-    (void)row;
-    (void)col;
+    if (row >= 0 && row < 8 && col >= 0 && col < 8) {
+        test_keyarr_state[row][col] = value ? 1 : 0;
+    }
     if (value) {
         test_keyarr_presses++;
     }
@@ -943,6 +985,26 @@ void keyboard_set_keyarr(int row, int col, int value)
 int test_keyboard_keyarr_presses(void)
 {
     return test_keyarr_presses;
+}
+
+/* Test helper: is the matrix key at row/col down? */
+int test_keyboard_keyarr_down(int row, int col)
+{
+    if (row < 0 || row >= 8 || col < 0 || col >= 8) {
+        return 0;
+    }
+    return test_keyarr_state[row][col];
+}
+
+/* Test helper: back to a machine that has seen no input and no frames */
+void test_input_state_reset(void)
+{
+    memset(test_keyarr_state, 0, sizeof(test_keyarr_state));
+    test_keyarr_presses = 0;
+    test_key_presses = 0;
+    test_key_releases = 0;
+    test_joystick_value[0] = 0;
+    test_joystick_value[1] = 0;
 }
 
 /* Alarm system stubs. alarm_set() is inline in alarm.h and works on the
