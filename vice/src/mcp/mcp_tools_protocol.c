@@ -760,9 +760,10 @@ cJSON* mcp_tool_tools_list(cJSON *params)
 
         } else if (strcmp(name, "vice.keyboard.matrix") == 0) {
             props = cJSON_CreateObject();
-            cJSON_AddItemToObject(props, "key", mcp_prop_string("C64 key name (case-insensitive): A-Z, 0-9, SPACE, RETURN, STOP, F1, F3, F5, F7, UP, DOWN, LEFT, RIGHT, "
+            cJSON_AddItemToObject(props, "key", mcp_prop_string("C64 key name (case-insensitive): A-Z, 0-9, SPACE, RETURN, STOP, F1-F8, UP, DOWN, LEFT, RIGHT, "
                 "LSHIFT, RSHIFT, CTRL, CBM, HOME, DEL, POUND, ARROWUP, ARROWLEFT, PLUS, MINUS, ASTERISK, AT, COLON, SEMICOLON, EQUALS, COMMA, PERIOD, SLASH. "
-                "UP and LEFT also press SHIFT (they are SHIFT + CRSR DOWN/RIGHT)"));
+                "UP and LEFT also press SHIFT (they are SHIFT + CRSR DOWN/RIGHT); F2, F4, F6 and F8 also press SHIFT "
+                "(the C64 keyboard has four function keys, so those are SHIFT + F1/F3/F5/F7)"));
             cJSON_AddItemToObject(props, "row", mcp_prop_number("Keyboard matrix row (0-7, alternative to key name)"));
             cJSON_AddItemToObject(props, "col", mcp_prop_number("Keyboard matrix column (0-7, alternative to key name)"));
             cJSON_AddItemToObject(props, "pressed", mcp_prop_boolean("Key pressed state (default: true)"));
