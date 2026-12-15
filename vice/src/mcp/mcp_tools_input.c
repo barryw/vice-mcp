@@ -28,7 +28,6 @@
 
 #include "arch/shared/hotkeys/vhkkeysyms.h"
 #include "charset.h"
-#include "interrupt.h"   /* For interrupt_maincpu_trigger_trap */
 #include "joyport/joyport.h"
 #include "joyport/joystick.h"
 #include "kbdbuf.h"
@@ -38,9 +37,7 @@
 #include "vsync.h"
 
 /* Forward declarations for keyboard auto-release functions (defined later with matrix code) */
-static void mcp_keyboard_vsync_callback(void *unused);
-static void mcp_keyboard_frame_trap(uint16_t addr, void *data);
-static void mcp_keyboard_schedule_vsync_check(void);
+static void mcp_input_frame_callback(void *unused);
 static int add_pending_vhk_key_release(signed long key_code, int modifiers, int frames);
 static int add_pending_joystick_center(unsigned int port, int frames);
 static int free_key_release_slots(void);
@@ -752,40 +749,40 @@ static pending_key_release_t pending_key_releases[MAX_PENDING_KEY_RELEASES];
 static pending_vhk_key_release_t pending_vhk_releases[MAX_PENDING_KEY_RELEASES];
 static pending_joystick_center_t pending_joystick_centers[MAX_PENDING_KEY_RELEASES];
 static int keyboard_pending_releases_initialized = 0;
-static int vsync_callback_registered = 0;
 
 /* Forward declarations */
-static void mcp_keyboard_vsync_callback(void *unused);
-static void mcp_keyboard_frame_trap(uint16_t addr, void *data);
-static void mcp_keyboard_schedule_vsync_check(void);
+static void mcp_input_frame_callback(void *unused);
 static int add_pending_vhk_key_release(signed long key_code, int modifiers, int frames);
 
 /**
  * One emulated frame of the pending key releases, joystick centers and VHK
  * keys: count it, and release whatever has waited its frames.
  *
- * This runs from a main CPU trap, not from the vsync callback itself.
- * vsync_do_vsync() runs execute_vsync_callbacks(), which loops until the
- * queue is empty (vice/src/vsync.c), so a callback that registers itself
- * from inside a callback runs again in the same vsync and never yields.
- * Counting frames there used up a whole hold in one vsync: a hold_frames=300
- * request released its key about one frame (0.011 s) after the press. The
- * trap runs at the next instruction boundary, after the vsync has returned,
- * so a registration made here waits for the next vsync.
- * vice.frame.advance counts its frames the same way.
+ * This is registered with vsync_on_frame_do(), so it runs once for every
+ * completed video frame and stays registered. Counting frames in a one-shot
+ * vsync_on_vsync_do() callback does not work: vsync_do_vsync() runs
+ * execute_vsync_callbacks(), which loops until the queue is empty
+ * (vice/src/vsync.c), so a callback that re-registers itself from inside
+ * that loop runs again in the same vsync and uses up a whole hold at once: a
+ * hold_frames=300 request released its key about one frame (0.011 s) after
+ * the press. The per-frame callback is not queued from inside a callback,
+ * so the drain loop never sees it again, and it is not a main CPU trap:
+ * every completed vsync is counted, even while the CPU is stalled by a
+ * multi-frame DMA transfer, and a hold added after a frame has ended (for
+ * example by an input tool trap at the next instruction boundary) is first
+ * counted on the next frame. vsync_reset_hook() does not run it, so a
+ * machine reset is not counted as a frame.
  *
  * Uses FRAME COUNTING instead of clock comparison to avoid infinite loops.
  * Each frame decrements the frame counter. When it reaches 0, release the key.
  * A frame is an emulated frame (one vsync), never host time: the hold does
  * not change with the machine's speed, with warp mode, or while paused.
  */
-static void mcp_keyboard_frame_trap(uint16_t addr, void *data)
+static void mcp_input_frame_callback(void *unused)
 {
     int i;
-    int still_pending = 0;
 
-    (void)addr;
-    (void)data;
+    (void)unused;
 
     /* Release all matrix keys whose frames have elapsed */
     for (i = 0; i < MAX_PENDING_KEY_RELEASES; i++) {
@@ -797,8 +794,6 @@ static void mcp_keyboard_frame_trap(uint16_t addr, void *data)
                 log_message(mcp_tools_log, "Auto-released matrix key: row=%d, col=%d",
                            pending_key_releases[i].row, pending_key_releases[i].col);
                 pending_key_releases[i].active = 0;
-            } else {
-                still_pending = 1;
             }
         }
     }
@@ -814,8 +809,6 @@ static void mcp_keyboard_frame_trap(uint16_t addr, void *data)
                            pending_vhk_releases[i].key_code,
                            (unsigned int)pending_vhk_releases[i].modifiers);
                 pending_vhk_releases[i].active = 0;
-            } else {
-                still_pending = 1;
             }
         }
     }
@@ -829,57 +822,22 @@ static void mcp_keyboard_frame_trap(uint16_t addr, void *data)
                 log_message(mcp_tools_log, "Auto-centered joystick port %u",
                            pending_joystick_centers[i].port);
                 pending_joystick_centers[i].active = 0;
-            } else {
-                still_pending = 1;
             }
         }
     }
-
-    /* Clear the flag - we've processed this frame */
-    vsync_callback_registered = 0;
-
-    /* If there are still pending releases, register for the NEXT vsync. This
-     * runs at an instruction boundary, with no vsync callback running, so the
-     * registration is not drained again by the vsync that just ended. */
-    if (still_pending) {
-        mcp_keyboard_schedule_vsync_check();
-    }
 }
 
-/**
- * Vsync callback: a frame is over. Count it from the trap, not here (see
- * mcp_keyboard_frame_trap() for why).
- */
-static void mcp_keyboard_vsync_callback(void *unused)
-{
-    (void)unused;
-    interrupt_maincpu_trigger_trap(mcp_keyboard_frame_trap, NULL);
-}
-
-/**
- * Schedule a vsync callback to check pending key releases.
- *
- * This is called after adding a pending release. It ensures we have
- * a vsync callback registered that will eventually release the key.
- */
-static void mcp_keyboard_schedule_vsync_check(void)
-{
-    if (!vsync_callback_registered) {
-        vsync_on_vsync_do(mcp_keyboard_vsync_callback, NULL);
-        vsync_callback_registered = 1;
-    }
-}
-
-/* Initialize the pending releases arrays (lazy init) */
+/* Initialize the pending releases arrays (lazy init) and register the frame
+ * callback once. */
 static void mcp_keyboard_init_pending_releases(void)
 {
     if (!keyboard_pending_releases_initialized) {
         memset(pending_key_releases, 0, sizeof(pending_key_releases));
         memset(pending_vhk_releases, 0, sizeof(pending_vhk_releases));
         memset(pending_joystick_centers, 0, sizeof(pending_joystick_centers));
-        vsync_callback_registered = 0;
         keyboard_pending_releases_initialized = 1;
-        log_message(mcp_tools_log, "Keyboard pending releases initialized (vsync-based)");
+        vsync_on_frame_do(mcp_input_frame_callback, NULL);
+        log_message(mcp_tools_log, "Keyboard pending releases initialized (frames counted per vsync)");
     }
 }
 
@@ -909,8 +867,8 @@ static int free_vhk_release_slots(void)
     return free_slots;
 }
 
-/* Unit-test hook: forget every pending auto-release and the queued vsync
- * check (the tests run vsync callbacks by hand). */
+/* Unit-test hook: forget every pending auto-release (the tests run the
+ * per-frame callback by hand). */
 void mcp_input_test_reset_pending(void)
 {
     keyboard_pending_releases_initialized = 0;
@@ -930,7 +888,6 @@ static int add_pending_key_release(int row, int col, int frames)
             pending_key_releases[i].col = col;
             pending_key_releases[i].frames_remaining = frames;
             pending_key_releases[i].active = 1;
-            mcp_keyboard_schedule_vsync_check();
             log_message(mcp_tools_log, "Scheduled matrix key release: row=%d, col=%d, frames=%d",
                        row, col, frames);
             return 0;
@@ -952,7 +909,6 @@ static int add_pending_vhk_key_release(signed long key_code, int modifiers, int 
             pending_vhk_releases[i].modifiers = modifiers;
             pending_vhk_releases[i].frames_remaining = frames;
             pending_vhk_releases[i].active = 1;
-            mcp_keyboard_schedule_vsync_check();
             log_message(mcp_tools_log, "Scheduled VHK key release: code=%ld, modifiers=0x%04x, frames=%d",
                        key_code, (unsigned int)modifiers, frames);
             return 0;
@@ -973,7 +929,6 @@ static int add_pending_joystick_center(unsigned int port, int frames)
             pending_joystick_centers[i].port = port;
             pending_joystick_centers[i].frames_remaining = frames;
             pending_joystick_centers[i].active = 1;
-            mcp_keyboard_schedule_vsync_check();
             log_message(mcp_tools_log, "Scheduled joystick center: port=%u, frames=%d",
                        port, frames);
             return 0;

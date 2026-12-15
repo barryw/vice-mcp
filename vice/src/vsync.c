@@ -143,6 +143,43 @@ static void execute_vsync_callbacks(void)
     }
 }
 
+/* Callbacks registered with vsync_on_frame_do(). They run once per completed
+ * video frame and stay registered, so a consumer that needs every frame does
+ * not have to register itself from inside another callback. */
+static vsync_callback_t *frame_callbacks;
+static int frame_callback_count;
+
+/** \brief Call callback_func(callback_param) once for every completed video
+    frame, until vsync_shutdown(); see vsync.h. */
+void vsync_on_frame_do(vsync_callback_func_t callback_func, void *callback_param)
+{
+    int i;
+
+    for (i = 0; i < frame_callback_count; i++) {
+        if (frame_callbacks[i].callback == callback_func &&
+            frame_callbacks[i].param == callback_param) {
+            return;
+        }
+    }
+
+    frame_callbacks = lib_realloc(frame_callbacks,
+                                  (frame_callback_count + 1) * sizeof(vsync_callback_t));
+    frame_callbacks[frame_callback_count].callback = callback_func;
+    frame_callbacks[frame_callback_count].param = callback_param;
+    frame_callback_count++;
+}
+
+/** \brief Run the per-frame callbacks once, for one completed video frame. */
+static void execute_frame_callbacks(void)
+{
+    int i;
+    int count = frame_callback_count;
+
+    for (i = 0; i < count; i++) {
+        frame_callbacks[i].callback(frame_callbacks[i].param);
+    }
+}
+
 /* ------------------------------------------------------------------------- */
 
 static int set_timer_speed(int speed);
@@ -357,6 +394,12 @@ void vsync_shutdown(void)
             lib_free(callback_queues[i].queue);
             callback_queues[i].queue = NULL;
         }
+    }
+
+    if (frame_callbacks) {
+        lib_free(frame_callbacks);
+        frame_callbacks = NULL;
+        frame_callback_count = 0;
     }
 }
 
@@ -730,6 +773,11 @@ void vsync_do_vsync(struct video_canvas_s *c)
     log_debug(LOG_DEFAULT, "vsync: start:%lu  delay:%ld  sound-delay:%lf  end:%lu  next-frame:%lu  frame-ticks:%lu",
                 now, delay, sound_delay * 1000000, tick_now(), next_frame_start, ticks_per_frame);
 #endif
+
+    /* A video frame is complete: run the per-frame callbacks once. They stay
+     * registered, so they are not queued from inside a callback, and
+     * vsync_reset_hook() does not run them. */
+    execute_frame_callbacks();
 
     execute_vsync_callbacks();
 

@@ -365,6 +365,58 @@ void test_vsync_reset(void)
     pthread_mutex_unlock(&test_vsync_mutex);
 }
 
+/* Per-frame callback stub, as vsync_on_frame_do() registers them. The
+ * callback stays registered, and test_vsync_frame() runs it once per
+ * completed video frame. It is not queued from inside a callback. */
+#define TEST_FRAME_CALLBACKS_MAX 16
+
+static struct {
+    vsync_callback_func_t func;
+    void *param;
+} test_frame_callbacks[TEST_FRAME_CALLBACKS_MAX];
+static int test_frame_callback_count = 0;
+
+void vsync_on_frame_do(vsync_callback_func_t callback_func, void *callback_param)
+{
+    int i;
+
+    pthread_mutex_lock(&test_vsync_mutex);
+    for (i = 0; i < test_frame_callback_count; i++) {
+        if (test_frame_callbacks[i].func == callback_func &&
+            test_frame_callbacks[i].param == callback_param) {
+            pthread_mutex_unlock(&test_vsync_mutex);
+            return;
+        }
+    }
+    if (test_frame_callback_count < TEST_FRAME_CALLBACKS_MAX) {
+        test_frame_callbacks[test_frame_callback_count].func = callback_func;
+        test_frame_callbacks[test_frame_callback_count].param = callback_param;
+        test_frame_callback_count++;
+    }
+    pthread_mutex_unlock(&test_vsync_mutex);
+}
+
+/* Test helper: one completed video frame. Runs the per-frame callbacks once
+ * and keeps them registered, as vsync_do_vsync() does. */
+void test_vsync_frame(void)
+{
+    vsync_callback_func_t func[TEST_FRAME_CALLBACKS_MAX];
+    void *param[TEST_FRAME_CALLBACKS_MAX];
+    int i, count;
+
+    pthread_mutex_lock(&test_vsync_mutex);
+    count = test_frame_callback_count;
+    for (i = 0; i < count; i++) {
+        func[i] = test_frame_callbacks[i].func;
+        param[i] = test_frame_callbacks[i].param;
+    }
+    pthread_mutex_unlock(&test_vsync_mutex);
+
+    for (i = 0; i < count; i++) {
+        func[i](param[i]);
+    }
+}
+
 /* Vsync warp mode stubs - WarpMode is not a VICE resource, uses vsync API */
 static int stub_warp_mode = 0;
 void vsync_set_warp_mode(int val) { stub_warp_mode = val ? 1 : 0; }

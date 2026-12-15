@@ -9805,27 +9805,40 @@ TEST(keyboard_chord_left_adds_shift)
  * callback therefore runs again and again in the same vsync: counting the
  * frames of a hold there used the whole hold up in one frame, and a
  * hold_frames=300 request released its key after about 0.011 s. The frame
- * count now happens in a main CPU trap, at the next instruction boundary.
+ * count now happens in a per-frame callback (vsync_on_frame_do()), which
+ * runs once for every completed video frame and stays registered.
  *
- * These tests run the machine the way the emulator does: one vsync that
- * drains its callbacks, then the instruction boundary that runs the traps.
+ * These tests run the machine the way the emulator does: one vsync that runs
+ * the per-frame callbacks once and drains the one-shot callbacks, then the
+ * instruction boundary that runs the traps.
  * ------------------------------------------------------------------------- */
 
 extern int test_vsync_run_drain(void);
+extern void test_vsync_frame(void);
 extern int test_keyboard_keyarr_down(int row, int col);
 extern int test_keyboard_key_releases(void);
 extern uint16_t test_joystick_get_value(unsigned int joyport);
 extern void test_input_state_reset(void);
 
-/* One frame of the machine: the vsync drains its callbacks (a callback that
- * queues another is run again in the same vsync), then the CPU reaches the
- * next instruction boundary and runs the traps the callbacks queued. */
+/* One frame of the machine: vsync_do_vsync() runs the per-frame callbacks
+ * once, drains the one-shot callbacks, and then the CPU reaches the next
+ * instruction boundary and runs the traps that were queued. */
 static void test_frame_run(void)
 {
+    test_vsync_frame();
     test_traps_defer(1);
     test_vsync_run_drain();
     test_traps_run();
     test_traps_defer(0);
+}
+
+/* One completed frame while the CPU is stalled in a multi-frame DMA: the
+ * vsync callbacks run, but no instruction boundary is reached, so no trap
+ * runs. The caller defers traps around it. */
+static void test_frame_stalled(void)
+{
+    test_vsync_frame();
+    test_vsync_run_drain();
 }
 
 /* Back to nothing pressed, no frames run and nothing queued */
@@ -10101,6 +10114,120 @@ TEST(press_without_hold_leaves_key_down)
     ASSERT_INT_EQ(test_vsync_pending(), 0);
     ASSERT_INT_EQ(test_traps_run(), 0);
     ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    input_test_reset();
+}
+
+/* A hold added at the instruction boundary right after a vsync (an input
+ * tool trap that ran before the frame was counted) must not be decremented
+ * for the frame that already ended: a one-frame hold has to be seen by the
+ * guest for a whole frame, not pressed and released at one instruction
+ * boundary. */
+TEST(hold_after_vsync_starts_on_the_next_frame)
+{
+    cJSON *params;
+
+    input_test_reset();
+
+    /* One hold is already pending, so frames are being counted. */
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "A");
+    cJSON_AddNumberToObject(params, "hold_frames", 4);
+    cJSON_Delete(mcp_tool_keyboard_matrix(params));
+    cJSON_Delete(params);
+    test_frame_run();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    /* A frame ends. The input tool then runs at the instruction boundary
+     * after it and adds a one-frame hold. */
+    test_traps_defer(1);
+    test_vsync_frame();
+    test_vsync_run_drain();
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "B");    /* row 3, col 4 */
+    cJSON_AddNumberToObject(params, "hold_frames", 1);
+    cJSON_Delete(mcp_tool_keyboard_matrix(params));
+    cJSON_Delete(params);
+    test_traps_run();
+    test_traps_defer(0);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 1);  /* the frame that ended did not count it */
+
+    /* The next completed frame is the hold's only frame. */
+    test_frame_run();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(3, 4), 0);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    input_test_reset();
+}
+
+/* Every completed vsync counts, including the frames a multi-frame DMA
+ * transfer services while the CPU cannot reach an instruction boundary: a
+ * one-frame hold ends at the first of those vsyncs and a three-frame hold at
+ * the third, without waiting for a trap to run. */
+TEST(hold_counts_vsyncs_while_cpu_is_stalled)
+{
+    cJSON *params;
+
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "A");
+    cJSON_AddNumberToObject(params, "hold_frames", 1);
+    cJSON_Delete(mcp_tool_keyboard_matrix(params));
+    cJSON_Delete(params);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    test_traps_defer(1);
+    test_frame_stalled();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 0);
+    test_traps_defer(0);
+    test_traps_run();
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "A");
+    cJSON_AddNumberToObject(params, "hold_frames", 3);
+    cJSON_Delete(mcp_tool_keyboard_matrix(params));
+    cJSON_Delete(params);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    test_traps_defer(1);
+    test_frame_stalled();
+    test_frame_stalled();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+    test_frame_stalled();
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 0);
+    test_traps_defer(0);
+    test_traps_run();
+
+    input_test_reset();
+}
+
+/* vsync_reset_hook() also runs the one-shot vsync callbacks, but a machine
+ * reset is not a completed video frame: it must not count against a hold. */
+TEST(machine_reset_does_not_count_a_frame)
+{
+    cJSON *params;
+
+    input_test_reset();
+
+    params = cJSON_CreateObject();
+    cJSON_AddStringToObject(params, "key", "A");
+    cJSON_AddNumberToObject(params, "hold_frames", 1);
+    cJSON_Delete(mcp_tool_keyboard_matrix(params));
+    cJSON_Delete(params);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    /* Reset-time callback processing: the one-shot callbacks are run, the
+     * per-frame callbacks are not. */
+    test_traps_defer(1);
+    test_vsync_run_drain();
+    test_traps_run();
+    test_traps_defer(0);
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 1);
+
+    test_frame_run();                 /* the hold's only frame */
+    ASSERT_INT_EQ(test_keyboard_keyarr_down(1, 2), 0);
 
     input_test_reset();
 }
@@ -10556,6 +10683,9 @@ int main(void)
     RUN_TEST(keyboard_chord_hold_counts_frames);
     RUN_TEST(repeated_holds_release_each_time);
     RUN_TEST(press_without_hold_leaves_key_down);
+    RUN_TEST(hold_after_vsync_starts_on_the_next_frame);
+    RUN_TEST(hold_counts_vsyncs_while_cpu_is_stalled);
+    RUN_TEST(machine_reset_does_not_count_a_frame);
 
     printf("\n=== Test Results ===\n");
     printf("Tests run:    %d\n", tests_run);
