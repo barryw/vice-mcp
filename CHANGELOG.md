@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v4.0.2](https://github.com/barryw/vice-mcp/compare/91212198289db99e0f009cf1a2cd1e48e2f1df45..v4.0.2) - 2026-12-28
+#### Bug Fixes
+- (**mainlock**) let more than one thread obtain the mainlock - ([9121219](https://github.com/barryw/vice-mcp/commit/91212198289db99e0f009cf1a2cd1e48e2f1df45)) - Anne Jan Brouwer, Claude Opus 5.5
+
+- - -
+
 ## [v4.0.1](https://github.com/barryw/vice-mcp/compare/60d7d61324e336a20eba89629b293d77bf74cc6d..v4.0.1) - 2026-12-28
 #### Bug Fixes
 - (**mcp**) accept F2, F4, F6 and F8 as matrix key names - ([60d7d61](https://github.com/barryw/vice-mcp/commit/60d7d61324e336a20eba89629b293d77bf74cc6d)) - smartyhall
