@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v4.0.3](https://github.com/barryw/vice-mcp/compare/daf6508412666da7111472a058575aa8dabe7c2a..v4.0.3) - 2026-12-28
+#### Bug Fixes
+- (**mcp**) count holds on every completed video frame - ([a6bc1f4](https://github.com/barryw/vice-mcp/commit/a6bc1f4072b1f9efe68968a4126f919605ed9b9b)) - smartyhall
+- (**mcp**) count input hold frames once per vsync - ([daf6508](https://github.com/barryw/vice-mcp/commit/daf6508412666da7111472a058575aa8dabe7c2a)) - smartyhall
+
+- - -
+
 ## [v4.0.2](https://github.com/barryw/vice-mcp/compare/91212198289db99e0f009cf1a2cd1e48e2f1df45..v4.0.2) - 2026-12-28
 #### Bug Fixes
 - (**mainlock**) let more than one thread obtain the mainlock - ([9121219](https://github.com/barryw/vice-mcp/commit/91212198289db99e0f009cf1a2cd1e48e2f1df45)) - Anne Jan Brouwer, Claude Opus 5.5
