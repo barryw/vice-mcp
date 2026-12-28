@@ -204,6 +204,18 @@ def tools_by_name(tools_list):
     return {t["name"]: t for t in tools_list}
 
 
+@pytest.fixture(autouse=True)
+def _delete_leftover_checkpoints(request):
+    """A checkpoint or watch left by one test stops the machine in another."""
+    yield
+    if "mcp" not in request.fixturenames:
+        return
+    client = request.getfixturevalue("mcp")
+    for cp in client.call_tool_result("vice.checkpoint.list")["checkpoints"]:
+        client.call_tool("vice.checkpoint.delete",
+                         {"checkpoint_num": cp["checkpoint_num"]})
+
+
 # ---------------------------------------------------------------------------
 # Test: MCP Base Protocol
 # ---------------------------------------------------------------------------
@@ -735,10 +747,12 @@ class TestCheckpointGroups:
     @pytest.mark.stateful
     def test_group_create(self, mcp):
         """Create a checkpoint group should succeed."""
+        # No tool deletes a group: use a new name on each run
+        name = f"test_group_{time.time_ns()}"
         result = mcp.call_tool_result("vice.checkpoint.group.create", {
-            "name": "test_group_proto",
+            "name": name,
         })
-        assert result == {"created": True, "name": "test_group_proto"}
+        assert result == {"created": True, "name": name}
 
     def test_group_create_missing_name(self, mcp):
         """Create group without name should fail."""
@@ -927,7 +941,8 @@ class TestDisk:
 
     def test_disk_detach_no_disk(self, mcp):
         """Detach from a unit with no disk should succeed gracefully or error."""
-        data = mcp.call_tool("vice.disk.detach", {"unit": 8})
+        # Unit 9: unit 8 holds the disk test_disk_read_sector_valid reads
+        data = mcp.call_tool("vice.disk.detach", {"unit": 9})
         # Could succeed (no-op) or error (nothing attached)
         assert "result" in data or "error" in data
 
@@ -962,7 +977,7 @@ class TestDisk:
 
     def test_disk_list_no_disk(self, mcp):
         """List directory with no disk attached should fail or return empty."""
-        data = mcp.call_tool("vice.disk.list", {"unit": 8})
+        data = mcp.call_tool("vice.disk.list", {"unit": 9})
         # Could be an error if no disk is attached, or empty listing
         assert "result" in data or "error" in data
 
@@ -1386,6 +1401,16 @@ class TestAdvancedDebugging:
         # the CPU for a bad line before it gets there
         assert 100000 <= elapsed < 100000 + 64
         mcp.call_tool("vice.execution.run")
+
+    @pytest.mark.stateful
+    def test_execution_wraps_past_ffff(self, mcp):
+        """Code running past $FFFF goes on at $0000 (x128 crashed there)."""
+        mcp.call_tool_result("vice.execution.pause")
+        mcp.call_tool_result("vice.registers.set",
+                             {"register": "PC", "value": 0xFFFF})
+        mcp.call_tool_result("vice.execution.step", {"count": 3})
+        mcp.call_tool_result("vice.ping")
+        mcp.call_tool_result("vice.machine.reset", {"mode": "hard"})
 
     @pytest.mark.stateful
     def test_c128_fetches_opcodes_in_every_mmu_config(self, mcp):
