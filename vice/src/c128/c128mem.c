@@ -1623,7 +1623,8 @@ void mem_initialize_trap_rom_c128(void)
     DBG(("mem_initialize_trap_rom_c128"));
     /* copy mem read tables, except with the kernal replaced by trap ROM */
     for (i = NUM_CONFIGS64; i < NUM_CONFIGS; i++) {
-        for (j = 0; j < 0x100; j++) {
+        /* page 0x100 too: the PC runs there after $ffff */
+        for (j = 0; j <= 0x100; j++) {
             read_func_ptr_t readfunc = mem_read_tab_get(i, j);
             if (readfunc == c128memrom_kernal_read) {
                 DBG(("trap read c128 kernal config:%d addr:0x%02x00", i, (unsigned)j));
