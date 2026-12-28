@@ -1049,6 +1049,9 @@ void mem_initialize_memory(void)
     plus60k_init_config();
     plus256k_init_config();
     c64_256k_init_config();
+    /* The expansions changed mem_read_tab: copy it to the opcode table again,
+       or code in expansion RAM is fetched from base RAM. */
+    mem_initialize_trap_rom();
 
 #if USE_MMU_TRANSLATE
     if (board == BOARD_MAX) {
