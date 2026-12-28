@@ -51,14 +51,29 @@
 /* This is lock coordinates access to VICE data structures */
 static pthread_mutex_t  main_lock        = PTHREAD_MUTEX_INITIALIZER;
 
+/*
+ * Other threads than the vice thread may obtain the mainlock: the GTK UI
+ * thread, and the MCP server's HTTP threads. The fields below are guarded by
+ * internal_lock. The owner and depth are per lock holder, so that one thread
+ * holding the lock does not make another thread's mainlock_obtain() look
+ * recursive and return without the lock.
+ */
+
 /* How many times the UI has recursively obtained the main lock*/
 static int              main_lock_obtain_depth;
+static pthread_t        main_lock_owner;
+static bool             main_lock_owned  = false;
 
 /* Used to coordinate access to data within mainlock.c */
 static pthread_mutex_t  internal_lock    = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t   ui_waiting_cond  = PTHREAD_COND_INITIALIZER;
 static pthread_cond_t   ui_has_lock_cond = PTHREAD_COND_INITIALIZER;
-static bool             ui_is_waiting    = false;
+/* Number of threads blocked in mainlock_obtain() for a hand-over */
+static int              ui_waiting_count = 0;
+/* Set by mainlock_yield_begin(): one waiting thread may take the lock */
+static bool             ui_grant         = false;
+/* Set by the waiting thread that took the grant, once it has the lock */
+static bool             ui_has_lock      = false;
 static pthread_t        vice_thread;
 static bool             vice_thread_keepalive  = true;
 static bool             vice_thread_is_running = false;
@@ -101,9 +116,9 @@ static void consider_exit(void)
         /* Setting this lets the UI thread know not to wait for signals in future mainlock_obtain() calls */
         vice_thread_is_running = false;
 
-        if (ui_is_waiting) {
-            /* Wake up the UI thread, otherwise it will be waiting forever */
-            pthread_cond_signal(&ui_waiting_cond);
+        if (ui_waiting_count > 0) {
+            /* Wake up all waiting threads, otherwise they will wait forever */
+            pthread_cond_broadcast(&ui_waiting_cond);
         }
 
         pthread_mutex_unlock(&internal_lock);
@@ -172,11 +187,16 @@ void mainlock_yield_begin(void)
      */
 
     pthread_mutex_lock(&internal_lock);
-    if (ui_is_waiting) {
-        /* Wake up the UI thread */
-        pthread_cond_signal(&ui_waiting_cond);
-        /* Block until the UI has the main lock */
-        pthread_cond_wait(&ui_has_lock_cond, &internal_lock);
+    if (ui_waiting_count > 0) {
+        /* Let one waiting thread take the lock. Broadcast, because each
+         * waiter checks ui_grant and only the first one takes it. */
+        ui_grant = true;
+        ui_has_lock = false;
+        pthread_cond_broadcast(&ui_waiting_cond);
+        /* Block until that thread has the main lock */
+        while (!ui_has_lock) {
+            pthread_cond_wait(&ui_has_lock_cond, &internal_lock);
+        }
     }
     pthread_mutex_unlock(&internal_lock);
 }
@@ -205,6 +225,9 @@ void mainlock_yield_and_sleep(tick_t ticks)
 
 void mainlock_obtain(void)
 {
+    pthread_t self = pthread_self();
+    bool granted = false;
+
 #ifdef DEBUG
     if (pthread_equal(pthread_self(), vice_thread)) {
         /*
@@ -228,17 +251,27 @@ void mainlock_obtain(void)
      * to signal the condition we are about to block on.
      */
 
-    if (main_lock_obtain_depth++ > 0) {
+    pthread_mutex_lock(&internal_lock);
+
+    if (main_lock_owned && pthread_equal(main_lock_owner, self)) {
+        /* Recursive obtain by the thread that holds the lock */
+        main_lock_obtain_depth++;
+        pthread_mutex_unlock(&internal_lock);
         return;
     }
 
-    pthread_mutex_lock(&internal_lock);
-
     if (vice_thread_is_running) {
-        /* Block until the VICE thread signals us */
-        ui_is_waiting = true;
-        pthread_cond_wait(&ui_waiting_cond, &internal_lock);
-        ui_is_waiting = false;
+        /* Block until the VICE thread grants us the lock. Other threads
+         * may be waiting too: one grant serves one of them. */
+        ui_waiting_count++;
+        while (!ui_grant && vice_thread_is_running) {
+            pthread_cond_wait(&ui_waiting_cond, &internal_lock);
+        }
+        ui_waiting_count--;
+        if (ui_grant) {
+            ui_grant = false;
+            granted = true;
+        }
     }
 
     pthread_mutex_unlock(&internal_lock);
@@ -246,8 +279,16 @@ void mainlock_obtain(void)
     /* Get the main lock */
     pthread_mutex_lock(&main_lock);
 
-    /* Let the VICE thread know we have the mainlock now */
-    pthread_cond_signal(&ui_has_lock_cond);
+    pthread_mutex_lock(&internal_lock);
+    main_lock_owner = self;
+    main_lock_owned = true;
+    main_lock_obtain_depth = 1;
+    if (granted) {
+        /* Let the VICE thread know we have the mainlock now */
+        ui_has_lock = true;
+        pthread_cond_signal(&ui_has_lock_cond);
+    }
+    pthread_mutex_unlock(&internal_lock);
 }
 
 
@@ -267,9 +308,17 @@ void mainlock_release(void)
     }
 #endif
 
+    pthread_mutex_lock(&internal_lock);
+    if (!main_lock_owned || !pthread_equal(main_lock_owner, pthread_self())) {
+        pthread_mutex_unlock(&internal_lock);
+        log_error(mainlock_log, "mainlock_release() by a thread that does not hold the mainlock");
+        return;
+    }
     if (--main_lock_obtain_depth == 0) {
+        main_lock_owned = false;
         pthread_mutex_unlock(&main_lock);
     }
+    pthread_mutex_unlock(&internal_lock);
 }
 
 #endif /* #ifdef USE_VICE_THREAD */
