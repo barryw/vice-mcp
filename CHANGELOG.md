@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v4.0.1](https://github.com/barryw/vice-mcp/compare/60d7d61324e336a20eba89629b293d77bf74cc6d..v4.0.1) - 2026-12-28
+#### Bug Fixes
+- (**mcp**) accept F2, F4, F6 and F8 as matrix key names - ([60d7d61](https://github.com/barryw/vice-mcp/commit/60d7d61324e336a20eba89629b293d77bf74cc6d)) - smartyhall
+
+- - -
+
 ## [v4.0.0](https://github.com/barryw/vice-mcp/compare/e2b7883b5e1fa2c798ae506c0d5a4f3720e38422..v4.0.0) - 2026-11-14
 #### Features
 - ![BREAKING](https://img.shields.io/badge/BREAKING-red) (**mcp**) add execution coverage and fix the reverse-engineering pain points - ([e2b7883](https://github.com/barryw/vice-mcp/commit/e2b7883b5e1fa2c798ae506c0d5a4f3720e38422)) - Barry Walker, Claude Opus 5.5
