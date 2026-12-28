@@ -131,22 +131,24 @@ c1541_OBJECTS = $(am_c1541_OBJECTS)
 c1541_LINK = $(CCLD) $(AM_CFLAGS) $(CFLAGS) $(c1541_LDFLAGS) \
 	$(LDFLAGS) -o $@
 am__objects_1 = alarm.$(OBJEXT) attach.$(OBJEXT) autostart.$(OBJEXT) \
-	autostart-prg.$(OBJEXT) cbmdos.$(OBJEXT) cbmimage.$(OBJEXT) \
-	charset.$(OBJEXT) clipboard.$(OBJEXT) cmdline.$(OBJEXT) \
-	color.$(OBJEXT) crc32.$(OBJEXT) crt.$(OBJEXT) debug.$(OBJEXT) \
-	dma.$(OBJEXT) event.$(OBJEXT) findpath.$(OBJEXT) \
-	fliplist.$(OBJEXT) gcr.$(OBJEXT) info.$(OBJEXT) init.$(OBJEXT) \
+	autostart-prg.$(OBJEXT) cartridge_banks.$(OBJEXT) \
+	cbmdos.$(OBJEXT) cbmimage.$(OBJEXT) charset.$(OBJEXT) \
+	clipboard.$(OBJEXT) cmdline.$(OBJEXT) color.$(OBJEXT) \
+	crc32.$(OBJEXT) crt.$(OBJEXT) debug.$(OBJEXT) dma.$(OBJEXT) \
+	event.$(OBJEXT) findpath.$(OBJEXT) fliplist.$(OBJEXT) \
+	gcr.$(OBJEXT) info.$(OBJEXT) init.$(OBJEXT) \
 	initcmdline.$(OBJEXT) interrupt.$(OBJEXT) kbdbuf.$(OBJEXT) \
 	keyboard.$(OBJEXT) keymap.$(OBJEXT) lib.$(OBJEXT) \
 	log.$(OBJEXT) machine-bus.$(OBJEXT) machine.$(OBJEXT) \
-	main.$(OBJEXT) mainlock.$(OBJEXT) m3u.$(OBJEXT) \
-	network.$(OBJEXT) opencbmlib.$(OBJEXT) palette.$(OBJEXT) \
-	profiler.$(OBJEXT) ram.$(OBJEXT) rawfile.$(OBJEXT) \
-	rawnet.$(OBJEXT) resources.$(OBJEXT) romset.$(OBJEXT) \
-	screenshot.$(OBJEXT) sha1.$(OBJEXT) snapshot.$(OBJEXT) \
-	socket.$(OBJEXT) sound.$(OBJEXT) sysfile.$(OBJEXT) \
-	traps.$(OBJEXT) util.$(OBJEXT) vicefeatures.$(OBJEXT) \
-	vsync.$(OBJEXT) zfile.$(OBJEXT) zipcode.$(OBJEXT)
+	main.$(OBJEXT) mainlock.$(OBJEXT) mem_bank_dynamic.$(OBJEXT) \
+	m3u.$(OBJEXT) network.$(OBJEXT) opencbmlib.$(OBJEXT) \
+	palette.$(OBJEXT) profiler.$(OBJEXT) ram.$(OBJEXT) \
+	rawfile.$(OBJEXT) rawnet.$(OBJEXT) resources.$(OBJEXT) \
+	romset.$(OBJEXT) screenshot.$(OBJEXT) sha1.$(OBJEXT) \
+	snapshot.$(OBJEXT) socket.$(OBJEXT) sound.$(OBJEXT) \
+	sysfile.$(OBJEXT) traps.$(OBJEXT) util.$(OBJEXT) \
+	vicefeatures.$(OBJEXT) vsync.$(OBJEXT) zfile.$(OBJEXT) \
+	zipcode.$(OBJEXT)
 am__objects_2 = midi.$(OBJEXT)
 am_vsid_OBJECTS = $(am__objects_1) $(am__objects_2)
 vsid_OBJECTS = $(am_vsid_OBJECTS)
@@ -328,11 +330,11 @@ am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/alarm.Po ./$(DEPDIR)/attach.Po \
 	./$(DEPDIR)/autostart-prg.Po ./$(DEPDIR)/autostart.Po \
 	./$(DEPDIR)/c1541-stubs.Po ./$(DEPDIR)/c1541.Po \
-	./$(DEPDIR)/cbmdos.Po ./$(DEPDIR)/cbmimage.Po \
-	./$(DEPDIR)/charset.Po ./$(DEPDIR)/clipboard.Po \
-	./$(DEPDIR)/cmdline.Po ./$(DEPDIR)/color.Po \
-	./$(DEPDIR)/crc32.Po ./$(DEPDIR)/crt.Po ./$(DEPDIR)/debug.Po \
-	./$(DEPDIR)/dma.Po ./$(DEPDIR)/event.Po \
+	./$(DEPDIR)/cartridge_banks.Po ./$(DEPDIR)/cbmdos.Po \
+	./$(DEPDIR)/cbmimage.Po ./$(DEPDIR)/charset.Po \
+	./$(DEPDIR)/clipboard.Po ./$(DEPDIR)/cmdline.Po \
+	./$(DEPDIR)/color.Po ./$(DEPDIR)/crc32.Po ./$(DEPDIR)/crt.Po \
+	./$(DEPDIR)/debug.Po ./$(DEPDIR)/dma.Po ./$(DEPDIR)/event.Po \
 	./$(DEPDIR)/findpath.Po ./$(DEPDIR)/fliplist.Po \
 	./$(DEPDIR)/gcr.Po ./$(DEPDIR)/info.Po ./$(DEPDIR)/init.Po \
 	./$(DEPDIR)/initcmdline.Po ./$(DEPDIR)/interrupt.Po \
@@ -340,18 +342,18 @@ am__depfiles_remade = ./$(DEPDIR)/alarm.Po ./$(DEPDIR)/attach.Po \
 	./$(DEPDIR)/keymap.Po ./$(DEPDIR)/lib.Po ./$(DEPDIR)/log.Po \
 	./$(DEPDIR)/m3u.Po ./$(DEPDIR)/machine-bus.Po \
 	./$(DEPDIR)/machine.Po ./$(DEPDIR)/main.Po \
-	./$(DEPDIR)/mainlock.Po ./$(DEPDIR)/midi.Po \
-	./$(DEPDIR)/network.Po ./$(DEPDIR)/opencbmlib.Po \
-	./$(DEPDIR)/palette.Po ./$(DEPDIR)/profiler.Po \
-	./$(DEPDIR)/ram.Po ./$(DEPDIR)/rawfile.Po \
-	./$(DEPDIR)/rawnet.Po ./$(DEPDIR)/resources.Po \
-	./$(DEPDIR)/romset.Po ./$(DEPDIR)/screenshot.Po \
-	./$(DEPDIR)/sha1.Po ./$(DEPDIR)/snapshot.Po \
-	./$(DEPDIR)/socket.Po ./$(DEPDIR)/sound.Po \
-	./$(DEPDIR)/sysfile.Po ./$(DEPDIR)/traps.Po \
-	./$(DEPDIR)/util.Po ./$(DEPDIR)/vicefeatures.Po \
-	./$(DEPDIR)/vsync.Po ./$(DEPDIR)/zfile.Po \
-	./$(DEPDIR)/zipcode.Po
+	./$(DEPDIR)/mainlock.Po ./$(DEPDIR)/mem_bank_dynamic.Po \
+	./$(DEPDIR)/midi.Po ./$(DEPDIR)/network.Po \
+	./$(DEPDIR)/opencbmlib.Po ./$(DEPDIR)/palette.Po \
+	./$(DEPDIR)/profiler.Po ./$(DEPDIR)/ram.Po \
+	./$(DEPDIR)/rawfile.Po ./$(DEPDIR)/rawnet.Po \
+	./$(DEPDIR)/resources.Po ./$(DEPDIR)/romset.Po \
+	./$(DEPDIR)/screenshot.Po ./$(DEPDIR)/sha1.Po \
+	./$(DEPDIR)/snapshot.Po ./$(DEPDIR)/socket.Po \
+	./$(DEPDIR)/sound.Po ./$(DEPDIR)/sysfile.Po \
+	./$(DEPDIR)/traps.Po ./$(DEPDIR)/util.Po \
+	./$(DEPDIR)/vicefeatures.Po ./$(DEPDIR)/vsync.Po \
+	./$(DEPDIR)/zfile.Po ./$(DEPDIR)/zipcode.Po
 am__mv = mv -f
 AM_JOBSERVER_no =
 COMPILE = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) \
@@ -858,6 +860,7 @@ noinst_HEADERS = \
 	c128ui.h \
 	c64ui.h \
 	cartio.h \
+	cartridge_banks.h \
 	cartridge.h \
 	catweaselmkiii.h \
 	cbm2ui.h \
@@ -918,6 +921,7 @@ noinst_HEADERS = \
 	mainlock.h \
 	mainviccpu.c \
 	mem.h \
+	mem_bank_dynamic.h \
 	midi.h \
 	mididrv.h \
 	monitor.h \
@@ -988,6 +992,7 @@ base_sources = \
 	attach.c \
 	autostart.c \
 	autostart-prg.c \
+	cartridge_banks.c \
 	cbmdos.c \
 	cbmimage.c \
 	charset.c \
@@ -1015,6 +1020,7 @@ base_sources = \
 	machine.c \
 	main.c \
 	mainlock.c \
+	mem_bank_dynamic.c \
 	m3u.c \
 	network.c \
 	opencbmlib.c \
@@ -1915,6 +1921,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/autostart.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/c1541-stubs.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/c1541.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cartridge_banks.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cbmdos.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cbmimage.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/charset.Po@am__quote@ # am--include-marker
@@ -1943,6 +1950,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/machine.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/main.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/mainlock.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/mem_bank_dynamic.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/midi.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/network.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/opencbmlib.Po@am__quote@ # am--include-marker
@@ -2251,6 +2259,7 @@ distclean: distclean-recursive
 	-rm -f ./$(DEPDIR)/autostart.Po
 	-rm -f ./$(DEPDIR)/c1541-stubs.Po
 	-rm -f ./$(DEPDIR)/c1541.Po
+	-rm -f ./$(DEPDIR)/cartridge_banks.Po
 	-rm -f ./$(DEPDIR)/cbmdos.Po
 	-rm -f ./$(DEPDIR)/cbmimage.Po
 	-rm -f ./$(DEPDIR)/charset.Po
@@ -2279,6 +2288,7 @@ distclean: distclean-recursive
 	-rm -f ./$(DEPDIR)/machine.Po
 	-rm -f ./$(DEPDIR)/main.Po
 	-rm -f ./$(DEPDIR)/mainlock.Po
+	-rm -f ./$(DEPDIR)/mem_bank_dynamic.Po
 	-rm -f ./$(DEPDIR)/midi.Po
 	-rm -f ./$(DEPDIR)/network.Po
 	-rm -f ./$(DEPDIR)/opencbmlib.Po
@@ -2353,6 +2363,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f ./$(DEPDIR)/autostart.Po
 	-rm -f ./$(DEPDIR)/c1541-stubs.Po
 	-rm -f ./$(DEPDIR)/c1541.Po
+	-rm -f ./$(DEPDIR)/cartridge_banks.Po
 	-rm -f ./$(DEPDIR)/cbmdos.Po
 	-rm -f ./$(DEPDIR)/cbmimage.Po
 	-rm -f ./$(DEPDIR)/charset.Po
@@ -2381,6 +2392,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f ./$(DEPDIR)/machine.Po
 	-rm -f ./$(DEPDIR)/main.Po
 	-rm -f ./$(DEPDIR)/mainlock.Po
+	-rm -f ./$(DEPDIR)/mem_bank_dynamic.Po
 	-rm -f ./$(DEPDIR)/midi.Po
 	-rm -f ./$(DEPDIR)/network.Po
 	-rm -f ./$(DEPDIR)/opencbmlib.Po

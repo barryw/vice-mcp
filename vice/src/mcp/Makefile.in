@@ -118,9 +118,10 @@ am__libmcp_a_SOURCES_DIST = mcp_server.c mcp_server.h mcp_transport.c \
 	mcp_tools_helpers.c mcp_tools_display.c mcp_tools_disk.c \
 	mcp_tools_snapshot.c mcp_tools_input.c mcp_tools_execution.c \
 	mcp_tools_memory.c mcp_tools_debug.c mcp_tools_chipstate.c \
-	mcp_tools_checkpoint.c mcp_tools_coverage.c mcp_tools_protocol.c \
-	mcp_tools_validation.c mcp_tools_validation.h \
-	mcp_tools_machine.c $(top_srcdir)/src/lib/cjson/cJSON.c \
+	mcp_tools_checkpoint.c mcp_tools_coverage.c \
+	mcp_tools_protocol.c mcp_tools_validation.c \
+	mcp_tools_validation.h mcp_tools_machine.c \
+	$(top_srcdir)/src/lib/cjson/cJSON.c \
 	$(top_srcdir)/src/lib/cjson/cJSON.h
 @HAVE_MCP_SERVER_TRUE@am_libmcp_a_OBJECTS =  \
 @HAVE_MCP_SERVER_TRUE@	libmcp_a-mcp_server.$(OBJEXT) \
@@ -162,6 +163,7 @@ am__depfiles_remade = ./$(DEPDIR)/libmcp_a-cJSON.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_checkpoint.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_chipstate.Po \
+	./$(DEPDIR)/libmcp_a-mcp_tools_coverage.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_debug.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_disk.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_display.Po \
@@ -172,7 +174,6 @@ am__depfiles_remade = ./$(DEPDIR)/libmcp_a-cJSON.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_memory.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_protocol.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_snapshot.Po \
-	./$(DEPDIR)/libmcp_a-mcp_tools_coverage.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_validation.Po \
 	./$(DEPDIR)/libmcp_a-mcp_transport.Po
 am__mv = mv -f
@@ -553,6 +554,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_checkpoint.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_chipstate.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_coverage.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_debug.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_disk.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_display.Po@am__quote@ # am--include-marker
@@ -563,7 +565,6 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_memory.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_protocol.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_snapshot.Po@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_coverage.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_tools_validation.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmcp_a-mcp_transport.Po@am__quote@ # am--include-marker
 
@@ -1007,6 +1008,7 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_checkpoint.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_chipstate.Po
+	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_coverage.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_debug.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_disk.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_display.Po
@@ -1017,7 +1019,6 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_memory.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_protocol.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_snapshot.Po
-	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_coverage.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_validation.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_transport.Po
 	-rm -f Makefile
@@ -1070,6 +1071,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_checkpoint.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_chipstate.Po
+	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_coverage.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_debug.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_disk.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_display.Po
@@ -1080,7 +1082,6 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_memory.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_protocol.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_snapshot.Po
-	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_coverage.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_tools_validation.Po
 	-rm -f ./$(DEPDIR)/libmcp_a-mcp_transport.Po
 	-rm -f Makefile
