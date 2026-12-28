@@ -961,7 +961,9 @@ static int add_pending_joystick_center(unsigned int port, int frames)
 }
 
 /* Maps a C64 key name (case-insensitive) to its matrix position. *shift is
- * set for UP and LEFT, which on the C64 are SHIFT + CRSR DOWN / CRSR RIGHT. */
+ * set for UP and LEFT, which on the C64 are SHIFT + CRSR DOWN / CRSR RIGHT,
+ * and for F2/F4/F6/F8, which are SHIFT + F1/F3/F5/F7 on the real keyboard and
+ * have no matrix position of their own. */
 static int matrix_key_name_to_row_col(const char *key, int *row, int *col, int *shift)
 {
     char normalized[16];
@@ -989,9 +991,13 @@ static int matrix_key_name_to_row_col(const char *key, int *row, int *col, int *
     if (strcmp(normalized, "STOP") == 0)        { *row = 7; *col = 7; return 0; }
     if (strcmp(normalized, "RUNSTOP") == 0)     { *row = 7; *col = 7; return 0; }
     if (strcmp(normalized, "F1") == 0)          { *row = 0; *col = 4; return 0; }
+    if (strcmp(normalized, "F2") == 0)          { *row = 0; *col = 4; *shift = 1; return 0; }
     if (strcmp(normalized, "F3") == 0)          { *row = 0; *col = 5; return 0; }
+    if (strcmp(normalized, "F4") == 0)          { *row = 0; *col = 5; *shift = 1; return 0; }
     if (strcmp(normalized, "F5") == 0)          { *row = 0; *col = 6; return 0; }
+    if (strcmp(normalized, "F6") == 0)          { *row = 0; *col = 6; *shift = 1; return 0; }
     if (strcmp(normalized, "F7") == 0)          { *row = 0; *col = 3; return 0; }
+    if (strcmp(normalized, "F8") == 0)          { *row = 0; *col = 3; *shift = 1; return 0; }
     if (strcmp(normalized, "UP") == 0)          { *row = 0; *col = 7; *shift = 1; return 0; }
     if (strcmp(normalized, "DOWN") == 0)        { *row = 0; *col = 7; return 0; }
     if (strcmp(normalized, "LEFT") == 0)        { *row = 0; *col = 2; *shift = 1; return 0; }

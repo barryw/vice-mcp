@@ -981,7 +981,7 @@ Press/release the RESTORE key (triggers NMI).
 Direct keyboard matrix control for games. Positions are the C64 matrix layout.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `key` | string | | C64 key name, case-insensitive (takes precedence over `row`/`col`): `A`-`Z`, `0`-`9`, `SPACE`, `RETURN`/`ENTER`, `STOP`/`RUNSTOP`, `F1` `F3` `F5` `F7`, `UP`, `DOWN`, `LEFT`, `RIGHT`, `LSHIFT`/`SHIFT`, `RSHIFT`, `CTRL`/`CONTROL`, `CBM`/`C=`, `HOME`/`CLR`, `DEL`/`INST`, `POUND`, `ARROWUP`, `ARROWLEFT`, `PLUS`, `MINUS`, `ASTERISK`, `AT`, `COLON`, `SEMICOLON`, `EQUALS`, `COMMA`, `PERIOD`, `SLASH`. `UP` and `LEFT` are SHIFT + CRSR DOWN/RIGHT on the C64, so they press SHIFT too (reply has `shift: true`) |
+| `key` | string | | C64 key name, case-insensitive (takes precedence over `row`/`col`): `A`-`Z`, `0`-`9`, `SPACE`, `RETURN`/`ENTER`, `STOP`/`RUNSTOP`, `F1`-`F8`, `UP`, `DOWN`, `LEFT`, `RIGHT`, `LSHIFT`/`SHIFT`, `RSHIFT`, `CTRL`/`CONTROL`, `CBM`/`C=`, `HOME`/`CLR`, `DEL`/`INST`, `POUND`, `ARROWUP`, `ARROWLEFT`, `PLUS`, `MINUS`, `ASTERISK`, `AT`, `COLON`, `SEMICOLON`, `EQUALS`, `COMMA`, `PERIOD`, `SLASH`. `UP` and `LEFT` are SHIFT + CRSR DOWN/RIGHT on the C64, so they press SHIFT too (reply has `shift: true`); `F2`, `F4`, `F6` and `F8` are SHIFT + `F1`/`F3`/`F5`/`F7` on the real keyboard, so they set it too |
 | `row` | number | | Matrix row 0-7 (alternative to key) |
 | `col` | number | | Matrix column 0-7 (alternative to key) |
 | `pressed` | boolean | | Key state (default: true) |
