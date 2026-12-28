@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v4.1.1](https://github.com/barryw/vice-mcp/compare/76294adee8e98951b64c751b28696803fa380c90..v4.1.1) - 2026-12-28
+#### Bug Fixes
+- stop x128 crashing when code runs past $FFFF - ([6d30aed](https://github.com/barryw/vice-mcp/commit/6d30aed7b89ee4865f1ad72b6c987f91726d80b6)) - Barry Walker, Claude Opus 5.6
+#### Documentation
+- describe the project as an independent fork - ([76294ad](https://github.com/barryw/vice-mcp/commit/76294adee8e98951b64c751b28696803fa380c90)) - Barry Walker, Claude Opus 5.6
+#### Tests
+- (**mcp**) isolate the live protocol tests from each other - ([ee5d8b9](https://github.com/barryw/vice-mcp/commit/ee5d8b9e68ff432525de91d8f11cd8fe17f38cde)) - Barry Walker, Claude Opus 5.6
+
+- - -
+
 ## [v4.1.0](https://github.com/barryw/vice-mcp/compare/452d4dae7f6fc63772a9823e08815e2c5f78e482..v4.1.0) - 2026-12-28
 #### Features
 - update the emulator core to VICE 3.11 - ([6bb41eb](https://github.com/barryw/vice-mcp/commit/6bb41ebb90c3bed17e4e5b23fdcd94527c699a1b)) - Barry Walker, Claude Opus 5.6
