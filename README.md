@@ -961,7 +961,7 @@ Press a host key; it goes through the active host keymap.
 |---|---|---|---|
 | `key` | string \| number | yes | Case-sensitive name: `Return`/`Enter`, `Space`, `BackSpace`, `Delete`, `Escape`, `Tab`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `F1`-`F8`; a single character; or a numeric VHK key code |
 | `modifiers` | string[] | | `shift`, `control`/`ctrl`, `alt`, `meta`, `command`/`cmd`; unknown names are ignored |
-| `hold_frames` | number | | Hold duration in frames (1-300) |
+| `hold_frames` | number | | Hold duration in emulated frames (1-300) |
 | `hold_ms` | number | | Hold duration in ms (1-5000), converted at 20 ms/frame; overrides `hold_frames` |
 
 #### `vice.keyboard.key_release`
@@ -985,12 +985,19 @@ Direct keyboard matrix control for games. Positions are the C64 matrix layout.
 | `row` | number | | Matrix row 0-7 (alternative to key) |
 | `col` | number | | Matrix column 0-7 (alternative to key) |
 | `pressed` | boolean | | Key state (default: true) |
-| `hold_frames` | number | | Auto-release after N frames (0-300; 0 = no auto-release) |
+| `hold_frames` | number | | Auto-release after N emulated frames (0-300; 0 = no auto-release) |
 | `hold_ms` | number | | Auto-release after N ms (0-5000, 20 ms/frame, at least 1 frame); overrides `hold_frames` |
 
 `vice.keyboard.matrix` and `vice.keyboard.chord` share 16 auto-release slots
 (`vice.keyboard.key_press` has its own 16). A held press that finds no free
 slot fails with -32603 and presses nothing.
+
+A hold duration is counted in **emulated frames**, one vertical
+synchronization each, never in host time: a 50-frame hold lasts about 1.0 s
+on a PAL machine and about 0.83 s on an NTSC one, finishes faster in warp
+mode without changing the count, and does not advance at all while the
+machine is paused. The tool replies when the release is scheduled, not when
+it has happened.
 
 #### `vice.keyboard.chord`
 Press several keyboard-matrix keys at the same instant, hold them, then
@@ -1001,7 +1008,7 @@ key, the call fails and presses nothing.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `keys` | array | yes | 1-16 entries. Each is a key name (as `vice.keyboard.matrix`; `UP`/`LEFT` add SHIFT, counting toward the 16), `{"key": name}`, or `{"row": 0-7, "col": 0-7}` |
-| `hold_frames` | number | | Frames to hold before release (1-300, default: 3) |
+| `hold_frames` | number | | Emulated frames to hold before release (1-300, default: 3) |
 | `hold_ms` | number | | Milliseconds to hold (1-5000, 20 ms/frame); overrides `hold_frames` |
 
 Example: cursor up = `{"keys": ["UP"]}`, the same as `{"keys": ["SHIFT", "DOWN"]}`.
@@ -1026,7 +1033,7 @@ Set a direction and/or fire for a fixed time, then center.
 | `port` | number | | Port 1 or 2 (default: 1) |
 | `direction` | string \| string[] | | As `vice.joystick.set` |
 | `fire` | boolean | | Fire button (default: false) |
-| `duration_frames` | number | | Frames before auto-center (1-300, default: 3) |
+| `duration_frames` | number | | Emulated frames before auto-center (1-300, default: 3) |
 | `duration_ms` | number | | Milliseconds before auto-center (1-5000, 20 ms/frame); overrides `duration_frames` |
 
 #### `vice.paddle.set`

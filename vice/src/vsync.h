@@ -53,6 +53,12 @@ void vsync_do_end_of_line(void);
 bool vsync_should_skip_frame(struct video_canvas_s *canvas);
 void vsync_do_vsync(struct video_canvas_s *c);
 void vsync_on_vsync_do(vsync_callback_func_t callback_func, void *callback_param);
+/* Run callback_func(callback_param) once for every completed video frame,
+   until vsync_shutdown(). Unlike vsync_on_vsync_do(), the callback stays
+   registered across frames, and vsync_reset_hook() does not run it: a
+   machine reset is not a video frame. Registering the same callback and
+   parameter again does nothing. */
+void vsync_on_frame_do(vsync_callback_func_t callback_func, void *callback_param);
 void vsync_set_warp_mode(int val);
 int vsync_get_warp_mode(void);
 
