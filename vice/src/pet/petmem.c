@@ -30,7 +30,6 @@
 #include "vice.h"
 
 #include <stdio.h>
-#include <string.h>
 #include <stdlib.h>
 
 #include "6809.h"
@@ -43,6 +42,7 @@
 #include "machine.h"
 #include "maincpu.h"
 #include "mem.h"
+#include "mem_bank_dynamic.h"
 #include "monitor.h"
 #include "pet.h"
 #include "pet-resources.h"
@@ -62,6 +62,14 @@
 #include "via.h"
 #include "vsync.h"
 #include "crtc.h"
+
+/* #define DEBUG_PETMEM */
+
+#ifdef DEBUG_PETMEM
+#define LOG(x)  log_printf  x
+#else
+#define LOG(x)
+#endif
 
 static uint8_t mem_read_patchbuf(uint16_t addr);
 static void mem_initialize_memory_6809_flat(void);
@@ -95,7 +103,8 @@ petres_t petres;
 #define RAM_ARRAY 0x20000 /* this includes 8x96 expansion RAM */
 
 uint8_t mem_ram[RAM_ARRAY]; /* 128K to make things easier. Real size is 4-128K. */
-uint8_t mem_rom[PET_ROM_SIZE];
+uint8_t mem_rom[PET_ROM_SIZE]; /* all ROM 0x8000... */
+uint8_t mem_trap_rom[PET_ROM_SIZE]; /* all ROM 0x8000... */
 uint8_t mem_chargen_rom[PET_CHARGEN_ROM_SIZE];
 uint8_t mem_6809rom[PET_6809_ROMSIZE];
 
@@ -105,18 +114,25 @@ static int ram_size = RAM_ARRAY;       /* FIXME? */
 
 /* Memory read and write tables. */
 static read_func_ptr_t _mem_read_tab[0x101];
+static read_func_ptr_t _mem_read_tab_opcode[0x101];
 static store_func_ptr_t _mem_write_tab[0x101];
 static read_func_ptr_t _mem_read_tab_watch[0x101];
+static read_func_ptr_t _mem_read_tab_watch_opcode[0x101];
 static store_func_ptr_t _mem_write_tab_watch[0x101];
+#if USE_MMU_TRANSLATE
 static uint8_t *_mem_read_base_tab[0x101];
 static int mem_read_limit_tab[0x101];
+#endif
 
 read_func_ptr_t *_mem_read_tab_ptr;
 store_func_ptr_t *_mem_write_tab_ptr;
+read_func_ptr_t *_mem_read_tab_ptr_opcode; /* opcode fetches (used by traps) */
 read_func_ptr_t *_mem_read_tab_ptr_dummy;
 store_func_ptr_t *_mem_write_tab_ptr_dummy;
+#if USE_MMU_TRANSLATE
 static uint8_t **_mem_read_base_tab_ptr;
 static int *mem_read_limit_tab_ptr;
+#endif
 
 /* 8x96 mapping register */
 uint8_t petmem_map_reg = 0;
@@ -138,6 +154,8 @@ static read_func_ptr_t _mem6809_read_tab[0x101];
 static store_func_ptr_t _mem6809_write_tab[0x101];
 static read_func_ptr_t _mem6809_read_tab_watch[0x101];
 static store_func_ptr_t _mem6809_write_tab_watch[0x101];
+
+/* FIXME: we should also get rid of these (6809 "MMU" stuff) */
 static uint8_t *_mem6809_read_base_tab[0x101];
 static int mem6809_read_limit_tab[0x101];
 
@@ -282,6 +300,10 @@ static void store_vmirror_2001(uint16_t addr, uint8_t value)
 #endif
 }
 
+
+/* FIXME: in the PET emulator all ROMs go into one merged array, so this
+   function replaces what XXXmemrom_kernal_read etc is used for in the other
+   emulators */
 uint8_t rom_read(uint16_t addr)
 {
     last_access = mem_rom[addr & 0x7fff];
@@ -292,6 +314,19 @@ void rom_store(uint16_t addr, uint8_t value)
 {
     mem_rom[addr & 0x7fff] = value;
     last_access = value;
+}
+
+static uint8_t petmemrom_trap_read(uint16_t addr)
+{
+    switch (addr & 0xf000) {
+            /* kernal */
+        case 0xf000:
+            last_access = mem_rom[addr & 0x7fff];
+            return mem_trap_rom[addr & 0x7fff];
+    }
+
+    last_access = mem_rom[addr & 0x7fff];
+    return last_access;
 }
 
 #define ROM6809_BASE    0xA000
@@ -449,6 +484,19 @@ static void store6809_watch(uint16_t addr, uint8_t value)
 {
     monitor_watch_push_store_addr(addr, e_comp_space);
     _mem6809_write_tab[addr >> 8](addr, value);
+}
+
+static uint8_t zero_read_watch_opcode(uint16_t addr)
+{
+    addr &= 0xff;
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return _mem_read_tab_opcode[0](addr);
+}
+
+static uint8_t read_watch_opcode(uint16_t addr)
+{
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return _mem_read_tab_opcode[addr >> 8](addr);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -801,6 +849,30 @@ uint8_t mem_read(uint16_t addr)
     return _mem_read_tab_ptr[addr >> 8](addr);
 }
 
+#if 0
+static void mem_read_tab_set(unsigned int index, read_func_ptr_t read_func)
+{
+    _mem_read_tab[index] = read_func;
+}
+#endif
+
+static read_func_ptr_t mem_read_tab_get(unsigned int index)
+{
+    return _mem_read_tab[index];
+}
+
+#ifdef DEBUG_PETMEM
+static read_func_ptr_t mem_read_tab_opcode_get(unsigned int index)
+{
+    return _mem_read_tab_opcode[index];
+}
+#endif
+
+static void mem_read_tab_opcode_set(unsigned int index, read_func_ptr_t read_func)
+{
+    _mem_read_tab_opcode[index] = read_func;
+}
+
 /* Generic 6809 memory access.  */
 
 #define PRINT_6809_STORE        0
@@ -1120,8 +1192,10 @@ static void set_std_9tof(void)
         for (i = 0x90; i < 0xa0; i++) {
             _mem_read_tab[i] = read_super_9;
             _mem_write_tab[i] = store_super_9;
+#if USE_MMU_TRANSLATE
             _mem_read_base_tab[i] = NULL;
             mem_read_limit_tab[i] = 0;
+#endif
         }
     } else {
         /*
@@ -1139,8 +1213,10 @@ static void set_std_9tof(void)
         for (i = 0x90; i < 0xa0; i++) {
             _mem_read_tab[i] = fetch;
             _mem_write_tab[i] = store9;
+#if USE_MMU_TRANSLATE
             _mem_read_base_tab[i] = NULL;
             mem_read_limit_tab[i] = 0;
+#endif
         }
     }
 
@@ -1151,14 +1227,20 @@ static void set_std_9tof(void)
     for (i = 0xa0; i < 0xb0; i++) {
         _mem_read_tab[i] = fetch;
         _mem_write_tab[i] = store;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     /* Possibly set up the Double-W HiRes board at $9000 - $AFFF. */
     if (petdww_enabled && petdww_mem_at_9000()) {
+#if USE_MMU_TRANSLATE
         petdww_override_std_9toa(_mem_read_tab, _mem_write_tab,
                                  _mem_read_base_tab, mem_read_limit_tab);
+#else
+        petdww_override_std_9toa(_mem_read_tab, _mem_write_tab);
+#endif
     }
 
     /* Setup RAM/ROM at $B000 - $BFFF: Basic 4.0 or EPROM socket. */
@@ -1168,8 +1250,10 @@ static void set_std_9tof(void)
     for (i = 0xb0; i < 0xc0; i++) {
         _mem_read_tab[i] = fetch;
         _mem_write_tab[i] = store;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     /* Setup RAM/ROM at $C000 - $DFFF: Basic. */
@@ -1177,8 +1261,10 @@ static void set_std_9tof(void)
     for (i = 0xc0; i <= 0xdf; i++) {
         _mem_read_tab[i] = fetch;
         _mem_write_tab[i] = store;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     /* Setup RAM/ROM at $E000 - $E7FF: Editor. */
@@ -1186,8 +1272,10 @@ static void set_std_9tof(void)
     for (i = 0xe0; i <= 0xe7; i++) {
         _mem_read_tab[i] = fetch;
         _mem_write_tab[i] = store;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     /* End of I/O address space */
@@ -1198,23 +1286,29 @@ static void set_std_9tof(void)
         for (i = 0xe0; i < l; i++) {
             _mem_read_tab[i] = ram_read;
             _mem_write_tab[i] = store;
+#if USE_MMU_TRANSLATE
             _mem_read_base_tab[i] = NULL;
             mem_read_limit_tab[i] = 0;
+#endif
         }
     } else {
         /* Setup I/O at $e800 - $e800 + petres.model.IOSize. */
         /* i.e. IO at $e800... */
         _mem_read_tab[0xe8] = read_io_e8;
         _mem_write_tab[0xe8] = store_io_e8;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[0xe8] = NULL;
         mem_read_limit_tab[0xe8] = 0;
+#endif
 
         /* ... and unused address space following it, if any. */
         for (i = 0xe9; i < l; i++) {
             _mem_read_tab[i] = read_io_e9_ef;
             _mem_write_tab[i] = store_io_e9_ef;
+#if USE_MMU_TRANSLATE
             _mem_read_base_tab[i] = NULL;
             mem_read_limit_tab[i] = 0;
+#endif
         }
     }
 
@@ -1223,8 +1317,10 @@ static void set_std_9tof(void)
     for (i = l; i <= 0xef; i++) {
         _mem_read_tab[i] = fetch;
         _mem_write_tab[i] = store;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     /*
@@ -1234,13 +1330,17 @@ static void set_std_9tof(void)
     if (petres.model.superpet) {
         _mem_read_tab[0xef] = read_super_io;
         _mem_write_tab[0xef] = store_super_io;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[0xef] = NULL;
         mem_read_limit_tab[0xef] = 0;
+#endif
     } else if (petres.rompatch) {
         _mem_read_tab[0xef] = mem_read_patchbuf;
         _mem_write_tab[0xef] = store_void;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[0xef] = NULL;
         mem_read_limit_tab[0xef] = 0;
+#endif
     }
 
     /* Setup RAM/ROM at $f000 - $ffff: Kernal */
@@ -1248,12 +1348,16 @@ static void set_std_9tof(void)
     for (i = 0xf0; i <= 0xff; i++) {
         _mem_read_tab[i] = fetch;
         _mem_write_tab[i] = store;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
+#if USE_MMU_TRANSLATE
     _mem_read_base_tab_ptr = _mem_read_base_tab;
     mem_read_limit_tab_ptr = mem_read_limit_tab;
+#endif
 
     /* Catch writes to $fff0 register */
     if (petres.map == PET_MAP_8296 || petres.map == PET_MAP_8096) {
@@ -1265,21 +1369,32 @@ static void set_std_9tof(void)
 void ramsel_changed(void)
 {
     set_std_9tof();
+#if USE_MMU_TRANSLATE
     maincpu_resync_limits();
+#endif
 }
 
+#if USE_MMU_TRANSLATE
 void get_mem_access_tables(read_func_ptr_t **read, store_func_ptr_t **write, uint8_t ***base, int **limit)
+#else
+void get_mem_access_tables(read_func_ptr_t **read, store_func_ptr_t **write)
+#endif
 {
     *read = _mem_read_tab;
     *write = _mem_write_tab;
+#if USE_MMU_TRANSLATE
     *base = _mem_read_base_tab;
     *limit = mem_read_limit_tab;
+#endif
 }
 
 /* called by mem_initialize_memory(), mem_toggle_watchpoints() */
 static void mem_update_tab_ptrs(int flag)
 {
     if (flag) {
+        /* enable watchpoints on opcode fetches */
+        _mem_read_tab_ptr_opcode = _mem_read_tab_watch_opcode;
+        /* enable watchpoints on regular accesses */
         _mem_read_tab_ptr = _mem_read_tab_watch;
         _mem_write_tab_ptr = _mem_write_tab_watch;
         if (flag > 1) {
@@ -1296,6 +1411,7 @@ static void mem_update_tab_ptrs(int flag)
         _mem_write_tab_ptr = _mem_write_tab;
         _mem_read_tab_ptr_dummy = _mem_read_tab;
         _mem_write_tab_ptr_dummy = _mem_write_tab;
+        _mem_read_tab_ptr_opcode = _mem_read_tab_opcode;
     }
 }
 
@@ -1405,8 +1521,10 @@ static void store_8x96(uint16_t addr, uint8_t value)
                     for (; l < 0x90; l++) {
                         _mem_read_tab[l] = read_vmem;
                         _mem_write_tab[l] = store_vmem;
+#if USE_MMU_TRANSLATE
                         _mem_read_base_tab[l] = NULL;
                         mem_read_limit_tab[l] = 0;
+#endif
                     }
                 }
                 bank8offset = 0x8000 + ((value & FFF0_BANK_8) ? 0x8000 : 0);
@@ -1417,8 +1535,10 @@ static void store_8x96(uint16_t addr, uint8_t value)
                     } else {
                         _mem_write_tab[l] = store_ext8;
                     }
+#if USE_MMU_TRANSLATE
                     _mem_read_base_tab[l] = NULL;
                     mem_read_limit_tab[l] = 0;
+#endif
                 }
             }
 
@@ -1431,14 +1551,18 @@ static void store_8x96(uint16_t addr, uint8_t value)
                          * peek through is E800-EFFF. See note [1]. */
                         _mem_read_tab[l] = read_io_e8;
                         _mem_write_tab[l] = store_io_e8;
+#if USE_MMU_TRANSLATE
                         _mem_read_base_tab[l] = NULL;
                         mem_read_limit_tab[l] = 0;
+#endif
                     } else if ((l >= 0xe9) && (l <= 0xef) &&
                             (value & FFF0_IO_PEEK_THROUGH)) {
                         _mem_read_tab[l] = read_io_e9_ef;
                         _mem_write_tab[l] = store_io_e9_ef;
+#if USE_MMU_TRANSLATE
                         _mem_read_base_tab[l] = NULL;
                         mem_read_limit_tab[l] = 0;
+#endif
                     } else {
                         _mem_read_tab[l] = read_extC;
                         if (protected) {
@@ -1446,8 +1570,10 @@ static void store_8x96(uint16_t addr, uint8_t value)
                         } else {
                             _mem_write_tab[l] = store_extC;
                         }
+#if USE_MMU_TRANSLATE
                         _mem_read_base_tab[l] = NULL;
                         mem_read_limit_tab[l] = 0;
+#endif
                     }
                 }
                 store_ff = _mem_write_tab[0xff];
@@ -1458,7 +1584,9 @@ static void store_8x96(uint16_t addr, uint8_t value)
             petmem_set_vidmem();
             set_std_9tof();
         }
+#if USE_MMU_TRANSLATE
         maincpu_resync_limits();
+#endif
     }
     petmem_map_reg = value;
 }
@@ -1514,8 +1642,10 @@ void petmem_set_vidmem(void)
     for (i = 0x80; i < l; i++) {
         _mem_read_tab[i] = read_vmem;
         _mem_write_tab[i] = store_vmem;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     /* Setup video mirror from $8000 + petres.videoSize to $87ff */
@@ -1523,8 +1653,10 @@ void petmem_set_vidmem(void)
     for (; i < 0x88; i++) {
         _mem_read_tab[i] = read_vmirror;
         _mem_write_tab[i] = store_vmirror;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     /*
@@ -1536,8 +1668,10 @@ void petmem_set_vidmem(void)
         for (; i < 0x90; i++) {
             _mem_read_tab[i] = read_vmirror_2001;
             _mem_write_tab[i] = store_vmirror_2001;
+#if USE_MMU_TRANSLATE
             _mem_read_base_tab[i] = NULL;
             mem_read_limit_tab[i] = 0;
+#endif
         }
     } else if (pet_colour_type == PET_COLOUR_TYPE_OFF) {
         /* Setup unused from $8800 to $8FFF */
@@ -1545,8 +1679,10 @@ void petmem_set_vidmem(void)
         for (; i < 0x90; i++) {
             _mem_read_tab[i] = read_io_88_8f;
             _mem_write_tab[i] = store_io_88_8f;
+#if USE_MMU_TRANSLATE
             _mem_read_base_tab[i] = NULL;
             mem_read_limit_tab[i] = 0;
+#endif
         }
     } else {
         /* Setup colour RAM from $8800 to $8BFF or $8FFF */
@@ -1560,8 +1696,10 @@ void petmem_set_vidmem(void)
         for (; i < l; i++) {
             _mem_read_tab[i] = ram_read;
             _mem_write_tab[i] = ram_store;
+#if USE_MMU_TRANSLATE
             _mem_read_base_tab[i] = NULL;
             mem_read_limit_tab[i] = 0;
+#endif
         }
 
         /* Setup colour mirror from $8800 + petres.videoSize to $8FFF */
@@ -1569,8 +1707,10 @@ void petmem_set_vidmem(void)
         for (; i < 0x90; i++) {
             _mem_read_tab[i] = read_vmirror;
             _mem_write_tab[i] = store_vmirror;
+#if USE_MMU_TRANSLATE
             _mem_read_base_tab[i] = NULL;
             mem_read_limit_tab[i] = 0;
+#endif
         }
     }
 }
@@ -1585,8 +1725,10 @@ static void mem_initialize_memory_6809_banked(void)
     for (i = 0x00; i < 0xa0; i++) {
         _mem6809_read_tab[i] = _mem_read_tab[i];
         _mem6809_write_tab[i] = _mem_write_tab[i];
+#if USE_MMU_TRANSLATE
         _mem6809_read_base_tab[i] = _mem_read_base_tab[i];
         mem6809_read_limit_tab[i] = mem_read_limit_tab[i];
+#endif
     }
     /*
      * Set up the ROMs.
@@ -1609,10 +1751,13 @@ static void mem_initialize_memory_6809_banked(void)
     for (i = 0xe8; i < 0xf0; i++) {
         _mem6809_read_tab[i] = _mem_read_tab[i];
         _mem6809_write_tab[i] = _mem_write_tab[i];
+#if USE_MMU_TRANSLATE
         _mem6809_read_base_tab[i] = _mem_read_base_tab[i];
         mem6809_read_limit_tab[i] = mem_read_limit_tab[i];
+#endif
     }
 
+    /* wrap around */
     _mem6809_read_tab[0x100] = _mem6809_read_tab[0];
     _mem6809_write_tab[0x100] = _mem6809_write_tab[0];
     _mem6809_read_base_tab[0x100] = _mem6809_read_base_tab[0];
@@ -1634,6 +1779,7 @@ static void mem_initialize_memory_6809_flat(void)
         mem6809_read_limit_tab[i] = 0xfffc;
     }
 
+    /* wrap around */
     _mem6809_read_base_tab[0x100] = _mem6809_read_base_tab[0];
     mem6809_read_limit_tab[0x100] = -1;
     /* maincpu_resync_limits(); notyet: 6809 doesn't use bank_base yet. */
@@ -1675,6 +1821,48 @@ int superpet_sync(void)
     return 0;
 }
 
+static void mem_initialize_trap_rom(void)
+{
+    int i;
+    LOG(("mem_initialize_trap_rom creating trap ROM opcode table"));
+    /* copy mem read tables, except with the kernal replaced by trap ROM */
+    for (i = 0; i < 0x100; i++) {
+        read_func_ptr_t readfunc = mem_read_tab_get(i);
+        if (readfunc == rom_read) {
+            mem_read_tab_opcode_set(i, petmemrom_trap_read);
+        } else if (readfunc) {
+            mem_read_tab_opcode_set(i, readfunc);
+        } else {
+            /*LOG(("mem_initialize_trap_rom %02x:%02x readfunc(1) is NULL", i, j));*/
+            mem_read_tab_opcode_set(i, NULL);
+        }
+    }
+    /*_mem_read_tab_ptr_opcode = mem_read_tab_opcode[1];*/
+    /*_mem_read_tab_ptr_opcode = _mem_read_tab_opcode[mem_config];*/
+
+#ifdef DEBUG_PETMEM
+    for (i = 0; i < 4; i++) {
+        unsigned int val1 = 0x42, val2 = 0x42, val3, val4;
+        unsigned int addr = 0xf000 + i;
+        read_func_ptr_t readfunc = mem_read_tab_get(addr >> 8);
+        if (readfunc) {
+            val1 = readfunc(addr);
+        } else {
+            LOG(("mem_initialize_trap_rom %d:%02x readfunc(2) is NULL", 0, addr));
+        }
+        readfunc = mem_read_tab_opcode_get(addr >> 8);
+        if (readfunc) {
+            val2 = readfunc(addr);
+        } else {
+            LOG(("mem_initialize_trap_rom %d:%02x readfunc(3) is NULL", 0, addr));
+        }
+        val3 = rom_read(addr);
+        val4 = petmemrom_trap_read(addr);
+        LOG(("mem_initialize_trap_rom addr:%04x read:%02x trap:%02x rom:%02x traprom:%02x", addr, val1, val2, val3, val4));
+    }
+#endif
+}
+
 /* This does the plain 8032 configuration, as 8096 stuff only comes up when
    writing to $fff0.  */
 void mem_initialize_memory(void)
@@ -1688,40 +1876,51 @@ void mem_initialize_memory(void)
     /* Setup RAM from $0000 to petres.model.ramSize */
     _mem_read_tab[0] = zero_read;
     _mem_write_tab[0] = zero_store;
+#if USE_MMU_TRANSLATE
     _mem_read_base_tab[0] = NULL;
     mem_read_limit_tab[0] = 0;
-
+#endif
     for (i = 0x01; i < l; i++) {
         _mem_read_tab[i] = ram_read;
         _mem_write_tab[i] = ram_store;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     /* Setup unused from petres.model.ramSize to $7fff */
     for (i = l; i < 0x80; i++) {
         _mem_read_tab[i] = read_unused;
         _mem_write_tab[i] = store_void;
+#if USE_MMU_TRANSLATE
         _mem_read_base_tab[i] = NULL;
         mem_read_limit_tab[i] = 0;
+#endif
     }
 
     petmem_set_vidmem();
 
     set_std_9tof();
 
+    /* wrap around */
     _mem_read_tab[0x100] = _mem_read_tab[0];
+    _mem_read_tab_opcode[0x100] = _mem_read_tab_opcode[0];
     _mem_write_tab[0x100] = _mem_write_tab[0];
+#if USE_MMU_TRANSLATE
     _mem_read_base_tab[0x100] = _mem_read_base_tab[0];
     mem_read_limit_tab[0x100] = 0;
+#endif
 
     ram_size = petres.model.ramSize * 1024;
 
     /* setup watchpoint tables */
     _mem_read_tab_watch[0] = zero_read_watch;
+    _mem_read_tab_watch_opcode[0] = zero_read_watch_opcode;
     _mem_write_tab_watch[0] = zero_store_watch;
     for (i = 1; i < 0x101; i++) {
         _mem_read_tab_watch[i] = read_watch;
+        _mem_read_tab_watch_opcode[i] = read_watch_opcode;
         _mem_write_tab_watch[i] = store_watch;
     }
 
@@ -1753,10 +1952,15 @@ void mem_initialize_memory(void)
 
     /* Set memory access via watchpoints, if needed: _mem_read_tab_ptr etc */
     mem_toggle_watchpoints(watchpoints_active, NULL);
-
+#if USE_MMU_TRANSLATE
     maincpu_resync_limits();
+#endif
+
+
+    mem_initialize_trap_rom();
 }
 
+#if USE_MMU_TRANSLATE
 void mem_mmu_translate(unsigned int addr, uint8_t **base, int *start, int *limit)
 {
     uint8_t *p = _mem_read_base_tab_ptr[addr >> 8];
@@ -1765,6 +1969,7 @@ void mem_mmu_translate(unsigned int addr, uint8_t **base, int *start, int *limit
     *start = addr; /* TODO */
     *limit = mem_read_limit_tab_ptr[addr >> 8];
 }
+#endif
 
 void mem_powerup(void)
 {
@@ -1958,63 +2163,61 @@ static const int banknums[MAXBANKS + 1] = {
 static const int bankindex[MAXBANKS + 1] = { -1, -1, -1, -1, -1, -1, -1, -1 };
 static const int bankflags[MAXBANKS + 1] = { 0, 0, 0, 0, 0, 0, 0, -1 };
 
+static const mem_bank_dynamic_config_t bank_dyn_config_regular = {
+    .base_banknames   = banknames_regular,
+    .base_banknums    = banknums,
+    .base_bankindex   = bankindex,
+    .base_bankflags   = bankflags,
+};
+static const mem_bank_dynamic_config_t bank_dyn_config_superpet = {
+    .base_banknames   = banknames_superpet,
+    .base_banknums    = banknums,
+    .base_bankindex   = bankindex,
+    .base_bankflags   = bankflags,
+};
+static mem_bank_dynamic_t bank_dyn_regular = { .cfg = &bank_dyn_config_regular };
+static mem_bank_dynamic_t bank_dyn_superpet = { .cfg = &bank_dyn_config_superpet };
+
+/* Return the instance for the current model's base bank tables. */
+static mem_bank_dynamic_t *get_bank_dyn(void)
+{
+    return petres.model.superpet ? &bank_dyn_superpet : &bank_dyn_regular;
+}
+
 const char **mem_bank_list(void)
 {
-    if (petres.model.superpet) {
-        return banknames_superpet;
-    } else {
-        return banknames_regular;
-    }
+    return mem_bank_dynamic_list(get_bank_dyn());
 }
 
 const int *mem_bank_list_nos(void) {
-    return banknums;
+    return mem_bank_dynamic_list_nos(get_bank_dyn());
 }
 
 /* return bank number for a given literal bank name */
 int mem_bank_from_name(const char *name)
 {
-    int i = 0;
-    const char **banknames = mem_bank_list();
-
-    while (banknames[i]) {
-        if (!strcmp(name, banknames[i])) {
-            return banknums[i];
-        }
-        i++;
-    }
-    return -1;
+    return mem_bank_dynamic_from_name(get_bank_dyn(), name);
 }
 
 /* return current index for a given bank */
 int mem_bank_index_from_bank(int bank)
 {
-    int i = 0;
-
-    while (banknums[i] > -1) {
-        if (banknums[i] == bank) {
-            return bankindex[i];
-        }
-        i++;
-    }
-    return -1;
+    return mem_bank_dynamic_index_from_bank(get_bank_dyn(), bank);
 }
 
 int mem_bank_flags_from_bank(int bank)
 {
-    int i = 0;
-
-    while (banknums[i] > -1) {
-        if (banknums[i] == bank) {
-            return bankflags[i];
-        }
-        i++;
-    }
-    return -1;
+    return mem_bank_dynamic_flags_from_bank(get_bank_dyn(), bank);
 }
 
 uint8_t mem_bank_read(int bank, uint16_t addr, void *context)
 {
+    uint8_t v;
+
+    if (mem_bank_dynamic_try_read(get_bank_dyn(), bank, addr, &v)) {
+        return v;
+    }
+
     switch (bank) {
         case bank_cpu:      /* current */
             return mem_read(addr);
@@ -2047,6 +2250,12 @@ uint8_t mem_bank_read(int bank, uint16_t addr, void *context)
 /* used by monitor if sfx off */
 uint8_t mem_bank_peek(int bank, uint16_t addr, void *context)
 {
+    uint8_t v;
+
+    if (mem_bank_dynamic_try_read(get_bank_dyn(), bank, addr, &v)) {
+        return v;
+    }
+
     switch (bank) {
         case bank_cpu:      /* current */
             /* Use these annoying exceptions just so we PEEK I/O instead of READ it */
@@ -2063,6 +2272,10 @@ uint8_t mem_bank_peek(int bank, uint16_t addr, void *context)
                     /* There is main RAM at E8xx, no I/O. */
                     break;
                 }
+            }
+            /* Another exception for the optional kernal 1 patch */
+            if (petres.rompatch && (addr & 0xFF00) == 0xEF00) {
+                break;
             }
             goto check_io_range;
         case bank_cpu6809:
@@ -2113,6 +2326,10 @@ uint8_t mem_peek_with_config(int config, uint16_t addr, void *context) {
 
 void mem_bank_write(int bank, uint16_t addr, uint8_t byte, void *context)
 {
+    if (mem_bank_dynamic_try_write(get_bank_dyn(), bank, addr, byte)) {
+        return;
+    }
+
     switch (bank) {
         case bank_cpu:      /* current */
             mem_store(addr, byte);

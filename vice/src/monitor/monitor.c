@@ -40,7 +40,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <errno.h>
-#include <limits.h>
 
 #ifdef HAVE_STRINGS_H
 #include <strings.h>
@@ -1823,6 +1822,8 @@ void monitor_shutdown(void)
 
     DBG(("monitor_shutdown"));
 
+    mon_buffer_flush();
+
     if (inside_monitor) {
         /* Can happen if VICE thread exited while monitor open */
         monitor_close(false);
@@ -1955,7 +1956,7 @@ static int set_monitor_chis_lines(int val, void *param)
 {
     /* a hack in monitor_cpuhistory_allocate() multiplies lines by 5,
        clamp to a value that will not overflow */
-    if (val > (INT_MAX - 1) / 5) {
+    if (val > MONITOR_CHIS_LINES_MAX) {
         return -1;
     }
     /* 10 lines minimum */

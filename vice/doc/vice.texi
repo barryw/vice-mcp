@@ -4506,7 +4506,7 @@ Enable saving of the battery-backed real time clock data.
 
 @table @code
 
-@vindex -swapjoysticks, +swapjoysticks
+@findex -swapjoysticks, +swapjoysticks
 @item -swapjoysticks
 @item +swapjoysticks
 Swap/do not swap the first two joysticks/controllers.
@@ -9568,7 +9568,8 @@ String specifying the logfile name for the monitor.
 
 @vindex MonitorChisLines
 @item MonitorChisLines
-Integer specifying the number of lines to keep in the cpu history. (only when enabled in configure)
+Integer specifying the number of lines to keep in the cpu history (10 to 10000000).
+(only when enabled in configure)
 
 @vindex MonitorScrollbackLines
 @item MonitorScrollbackLines
@@ -9683,7 +9684,7 @@ Specify logfile name for the monitor.
 
 @findex -monchislines
 @item -monchislines <value>
-Set number of lines to keep in the cpu history. (only when enabled in configure)
+Set number of lines to keep in the cpu history (10 to 10000000). (only when enabled in configure)
 (@code{MonitorChisLines}).
 
 @findex -monscrollbacklines
@@ -13103,10 +13104,13 @@ Boolean specifying whether to use the old 2200pf capacitors for 6581.
 
 @vindex SidUSBSIDReadMode
 @item SidUSBSIDReadMode
-Boolean specifying whether to enable USBSID-Pico read mode. When enabled, this
-mode allows for reading from SID registers that provides a means to configure an
-FPGASID that is seated on USBSID-Pico. This mode is not suited for regular audio
-use as it disables cycle exact writing & digiplay.
+Boolean specifying whether to enable USBSID-Pico read mode. When enabled, every
+read is a synchronous read of the SID, which provides a means to configure a SID
+clone (e.g. FPGASID, SIDKick-pico) seated on USBSID-Pico. This mode is not suited
+for regular audio use as it disables cycle exact writing & digiplay. On firmware
+v0.8.1+ (batch read), code that runs from SID space (e.g. the SIDKick-pico config tool loader)
+is read one loop iteration per USB round trip. When disabled, reads return the last
+written value.
 Default is (@code{SidUSBSIDReadMode=0}) for off, (@code{SidUSBSIDReadMode=1}) for on.
 
 @vindex SidUSBSIDAudioMode
@@ -13130,7 +13134,17 @@ Integer specifying the size in bytes to use as ringbuffer to store temporary dat
 SID writes to USBSID-Pico (must be a number divisable by 8), this allows for some audio quality
 tuning on slower systems.
 In most cases the default value of 8192 bytes is the right setting for best audio quality.
-(@code{SidUSBSIDBufferSize=512-16384}).
+Tunes with a very high rate of SID writes can overrun this buffer, heard as crackling.
+Use 65536 for such tunes. Values above 16384 are set by command line or configuration file only.
+(@code{SidUSBSIDBufferSize=512-65536}).
+@vindex SidUSBSIDBoards
+@item SidUSBSIDBoards
+String specifying a comma separated list of USBSID-Pico serial numbers, to use several boards at once.
+Boards are opened in the order listed, up to 4 boards. When empty (default), only the first board found is used.
+SIDs are numbered board by board (the SIDs of the first board come first), up to 8 SIDs in total.
+Boards are not clock locked to each other.
+Default is empty (@code{SidUSBSIDBoards=}), which uses only the first board found.
+
 
 @end table
 
@@ -13284,7 +13298,7 @@ Specifies the start address for the ninth SID chip
 0xDFC0, 0xDFE0)
 
 @findex -sid10address
-@item -sid810ddress @code{ADDRESS}
+@item -sid10address @code{ADDRESS}
 Specifies the start address for the tenth SID chip
 (@code{Sid10AddressStart})
 (x64, x64sc, xscpu64, x128 and vsid only).
@@ -13400,17 +13414,17 @@ Boolean specifying whether raw debug output is enabled. When enabled, the raw -
  not downsampled - audio data is written to a file called resid.raw in the current
  working directory.
 
-@findex -residfp6581filtercurve
-@item -residfp6581filtercurve <number>
-reSIDfp filter curve setting for 6581 (0..1000).
+@findex -resid6581filtercurve
+@item -resid6581filtercurve <number>
+reSID filter curve setting for 6581 (0..1000).
 
-@findex -residfp6581filterrange
-@item -residfp6581filterrange <number>
-reSIDfp filter range setting for 6581 (0..1000).
+@findex -resid6581filterrange
+@item -resid6581filterrange <number>
+reSID filter range setting for 6581 (0..1000).
 
-@findex -residfp8580filtercurve
-@item -residfp8580filtercurve <number>
-reSIDfp filter curve setting for 8580 (0..1000).
+@findex -resid8580filtercurve
+@item -resid8580filtercurve <number>
+reSID filter curve setting for 8580 (0..1000).
 
 @findex -residcombinedwaveformstrength
 @item -residcombinedwaveformstrength <number>
@@ -13424,9 +13438,10 @@ Enable/disable old 6581 2200pf capacitors.
 
 @findex -usreadmode
 @item -usreadmode <0 or 1>
-Enable USBSID-Pico read mode. When enabled, this mode allows for reading from SID
- registers that provides a means to configure an FPGASID that is seated on USBSID-Pico.
- This mode is not suited for regular audio use as it disables cycle exact writing & digiplay.
+Enable USBSID-Pico read mode. When enabled, every read is a synchronous read of the SID,
+ for configuring a SID clone seated on USBSID-Pico; this disables cycle exact writing &
+ digiplay. On firmware v0.8.1+ (batch read), code that runs from SID space (e.g. the SIDKick-pico
+ config tool loader) is read one loop iteration per USB round trip.
   Default is (@code{SidUSBSIDReadMode=0}) for off, (@code{SidUSBSIDReadMode=1}) for on.
 
 @findex -usaudiomode
@@ -13449,7 +13464,16 @@ Specifies the minimal difference in bytes to use between the head and tail of th
 Specifies the size in bytes to use as ringbuffer to store temporary data when sending
  SID writes to USBSID-Pico, this allows for some audio quality tuning on slower systems.
  In most cases the default value of 8192 bytes is the right setting for best audio quality.
-  (@code{SidUSBSIDBufferSize=512-16384}).
+ Tunes with a very high rate of SID writes can overrun this buffer, heard as crackling.
+ Use 65536 for such tunes.
+  (@code{SidUSBSIDBufferSize=512-65536}).
+@findex -usbsidboards
+@item -usbsidboards <serial,serial,...>
+Set the USBSID-Pico serial numbers to open, comma separated (@code{SidUSBSIDBoards}).
+Boards are opened in the order listed, up to 4 boards. SIDs are numbered board by board, up to 8 SIDs in total.
+Boards are not clock locked to each other.
+  Default is empty (@code{SidUSBSIDBoards=}), which uses only the first board found.
+
 
 @end table
 
@@ -20083,6 +20107,9 @@ The modules in the x128 emulator are:
 @item SID
 @tab 6581
 @tab The SID sound chip of the C64/C128
+@item VDC
+@tab 8563
+@tab The 80 column video chip of the C128
 @item ACIA1
 @tab 6551
 @tab An ACIA at $DE00 (optional)
@@ -20098,8 +20125,7 @@ Some of the modules are optional and are only saved if the specific
 feature is enabled at save-time.  If the module is found when restoring
 the state the optional features are enabled, and disabled otherwise.
 
-Not yet supported are the 80 column video chip, cartridges and
-RAM expansion unit.
+Not yet supported are cartridges and the RAM expansion unit.
 
 @node xvic modules, xpet modules, x128 modules, Emulator modules
 @subsubsection xvic modules
@@ -21170,6 +21196,29 @@ address_space. With a bankname given, switch to the specified
 bank. If a bank is not completely filled (ROM banks for example)
 normally the @code{ram} bank is used where the bank has holes.
 The @code{cpu} bank uses the bank currently used by the CPU.
+
+Cartridges and internal expansions that hold memory which is not always
+visible in the CPU address space (for example RAM behind an I/O window
+or a paged ROM that exposes only one bank at a time) may register
+additional bank arrays.  Each registered region is shown as a named
+group of 64KiB banks (e.g. @code{XX00}--@code{XXNN}); the prefix
+and bank count come from the cartridge.  A cartridge with separate ROM
+and RAM regions registers two such groups.
+
+Bank groups registered by cartridges:
+
+@table @code
+@item reu00-NN
+REU RAM.
+@item geo00-NN
+GEORAM RAM.
+@item mmcrf00-07, mmcrr00-07
+MMC Replay flash ROM and RAM.
+@item rrf00-01, rrr00
+Retro Replay flash ROM and RAM.
+@item efl00-07, efh00-07
+EasyFlash low and high flash chips.
+@end table
 
 @item cpuhistory [<count>] [c:] [8:] [9:] [10:] [11:]
 @itemx chis [<count>] [c:] [8:] [9:] [10:] [11:]

@@ -72,6 +72,7 @@ CLOCK stolen_cycles;
 /* ------------------------------------------------------------------------- */
 
 /* Implement the hack to make opcode fetches faster.  */
+#if USE_MMU_TRANSLATE
 #define JUMP(addr)                                                                         \
     do {                                                                                   \
         reg_pc = (unsigned int)(addr);                                                     \
@@ -79,7 +80,12 @@ CLOCK stolen_cycles;
             mem_mmu_translate((unsigned int)(addr), &bank_base, &bank_start, &bank_limit); \
         }                                                                                  \
     } while (0)
-
+#else
+#define JUMP(addr)                                                                         \
+    do {                                                                                   \
+        reg_pc = (unsigned int)(addr);                                                     \
+    } while (0)
+#endif
 /* ------------------------------------------------------------------------- */
 
 #ifdef FEATURE_CPUMEMHISTORY
@@ -148,6 +154,12 @@ static uint8_t memmap_mem_read_dummy(unsigned int addr)
     return (*_mem_read_tab_ptr_dummy[(addr) >> 8])((uint16_t)(addr));
 }
 
+static uint8_t memmap_mem_read_opcode(unsigned int addr)
+{
+    memmap_mem_update(addr, 0, 0);
+    return (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)(addr));
+}
+
 #ifndef STORE
 #define STORE(addr, value) \
     memmap_mem_store(addr, value)
@@ -161,6 +173,11 @@ static uint8_t memmap_mem_read_dummy(unsigned int addr)
 #ifndef LOAD
 #define LOAD(addr) \
     memmap_mem_read(addr)
+#endif
+
+#ifndef LOAD_OPCODE
+#define LOAD_OPCODE(addr) \
+    memmap_mem_read_opcode(addr)
 #endif
 
 #ifndef LOAD_DUMMY
@@ -221,6 +238,11 @@ static uint8_t memmap_mem_read_dummy(unsigned int addr)
 #ifndef LOAD
 #define LOAD(addr) \
     (*_mem_read_tab_ptr[(addr) >> 8])((uint16_t)(addr))
+#endif
+
+#ifndef LOAD_OPCODE
+#define LOAD_OPCODE(addr) \
+    (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)(addr))
 #endif
 
 #ifndef LOAD_DUMMY
@@ -544,6 +566,7 @@ inline static int interrupt_check_irq_delay(interrupt_cpu_status_t *cs,
 unsigned int reg_pc;
 #endif
 
+#if USE_MMU_TRANSLATE
 static bool bank_base_ready = false;
 static uint8_t *bank_base;
 static int bank_start = 0;
@@ -555,6 +578,7 @@ void maincpu_resync_limits(void)
         mem_mmu_translate(reg_pc, &bank_base, &bank_start, &bank_limit);
     }
 }
+#endif
 
 void maincpu_mainloop(void)
 {
@@ -573,12 +597,14 @@ void maincpu_mainloop(void)
     unsigned int reg_pc;
 #endif
 
+#if USE_MMU_TRANSLATE
     /*
      * Enable maincpu_resync_limits functionality .. in the old code
      * this is where the local stack var had its address copied to
      * the global.
      */
     bank_base_ready = true;
+#endif
 
     machine_trigger_reset(MACHINE_RESET_MODE_RESET_CPU);
 

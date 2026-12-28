@@ -378,7 +378,6 @@ static int sid_snapshot_read_module_simple(snapshot_t *s, int sidnr)
     if (SMR_BA(m, tmp, 34) < 0) {
         if (SMR_BA(m, tmp, 32) < 0) {
             if (SMR_BA(m, tmp, 1) < 0) {
-                snapshot_module_close(m);
                 goto fail;
             } else {
                 sound_close();
@@ -923,6 +922,8 @@ static int sid_snapshot_write_us_module(snapshot_module_t *m, int sidnr)
 {
     sid_us_snapshot_state_t sid_state;
 
+    /* usbsid_state_read() fills only 32 of the (0x20 * 4) register bytes */
+    memset(&sid_state, 0, sizeof(sid_state));
     usbsid_state_read(sidnr, &sid_state);
 
     if (0
@@ -940,10 +941,10 @@ static int sid_snapshot_read_us_module(snapshot_module_t *m, int sidnr)
     sid_us_snapshot_state_t sid_state;
 
     if (0
-        || SMW_BA(m, sid_state.regs, (0x20 * 4)) < 0
-        || SMW_QW(m, sid_state.usid_main_clk) < 0
-        || SMW_QW(m, sid_state.usid_alarm_clk) < 0
-        || SMW_B(m, sid_state.lastaccess_chipno) < 0) {
+        || SMR_BA(m, sid_state.regs, (0x20 * 4)) < 0
+        || SMR_QW(m, &sid_state.usid_main_clk) < 0
+        || SMR_QW(m, &sid_state.usid_alarm_clk) < 0
+        || SMR_B(m, &sid_state.lastaccess_chipno) < 0) {
         return -1;
     }
 

@@ -139,6 +139,13 @@ static int iec_open_read_sequential(vdrive_t *vdrive, unsigned int secondary, un
 
     if (status != 0) {
         vdrive_iec_close(vdrive, secondary);
+        /* report read errors (20-29) as is and everything else as illegal t/s
+           because vdrive_read_sector returns not ready (74) for sectors
+           outside of the image file */
+        if (status < 0) {
+            status = CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
+        }
+        vdrive_command_set_error(vdrive, status, track, sector);
         return SERIAL_ERROR;
     }
     return SERIAL_OK;
@@ -690,6 +697,12 @@ int vdrive_iec_open(vdrive_t *vdrive, const uint8_t *name, unsigned int length,
            the record length in the directory slot, if not DOS ERROR 50 */
         if (slot && cmd_parse->recordlength > 0 &&
             slot[SLOT_RECORD_LENGTH] != cmd_parse->recordlength) {
+            vdrive_command_set_error(vdrive, CBMDOS_IPE_NO_RECORD, 0, 0);
+            status = SERIAL_ERROR;
+            goto out;
+        }
+        /* record length 0 is invalid and the REL code would divide by it */
+        if (slot && slot[SLOT_RECORD_LENGTH] == 0) {
             vdrive_command_set_error(vdrive, CBMDOS_IPE_NO_RECORD, 0, 0);
             status = SERIAL_ERROR;
             goto out;

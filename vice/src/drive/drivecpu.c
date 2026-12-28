@@ -94,8 +94,10 @@ void drivecpu_setup_context(struct diskunit_context_s *drv, int i)
     drivecpu_int_status_ptr[drv->mynumber] = cpu->int_status;
 
     cpu->rmw_flag = 0;
+#if USE_MMU_TRANSLATE
     cpu->d_bank_limit = 0;
     cpu->d_bank_start = 0;
+#endif
     cpu->pageone = NULL;
     if (i) {
         cpu->snap_module_name = lib_msprintf("DRIVECPU%u", drv->mynumber);
@@ -136,6 +138,8 @@ void drivecpu_setup_context(struct diskunit_context_s *drv, int i)
 /* ------------------------------------------------------------------------- */
 
 #define LOAD(a)           (*drv->cpud->read_func_ptr[(a) >> 8])(drv, (uint16_t)(a))
+/* FIXME */
+#define LOAD_OPCODE(a)    (*drv->cpud->read_func_ptr[(a) >> 8])(drv, (uint16_t)(a))
 #define LOAD_ZERO(a)      (*drv->cpud->read_func_ptr[0])(drv, (uint16_t)(a))
 #define LOAD_ADDR(a)      (LOAD((a)) | (LOAD((a) + 1) << 8))
 #define LOAD_ZERO_ADDR(a) (LOAD_ZERO((a)) | (LOAD_ZERO((a) + 1) << 8))
@@ -149,6 +153,7 @@ void drivecpu_setup_context(struct diskunit_context_s *drv, int i)
 #define STORE_DUMMY(a, b)       (*drv->cpud->store_func_ptr_dummy[(a) >> 8])(drv, (uint16_t)(a), (uint8_t)(b))
 #define STORE_ZERO_DUMMY(a, b)  (*drv->cpud->store_func_ptr_dummy[0])(drv, (uint16_t)(a), (uint8_t)(b))
 
+#if USE_MMU_TRANSLATE
 #define JUMP(addr)                                                         \
     do {                                                                   \
         reg_pc = (unsigned int)(addr);                                     \
@@ -166,7 +171,12 @@ void drivecpu_setup_context(struct diskunit_context_s *drv, int i)
             }                                                              \
         }                                                                  \
     } while (0)
-
+#else
+#define JUMP(addr)                                                         \
+    do {                                                                   \
+        reg_pc = (unsigned int)(addr);                                     \
+    } while (0)
+#endif
 /* ------------------------------------------------------------------------- */
 
 static void cpu_reset(diskunit_context_t *drv)
@@ -195,6 +205,8 @@ void drivecpu_reset_clk(diskunit_context_t *drv)
     drv->cpu->last_clk = maincpu_clk;
     drv->cpu->last_exc_cycles = 0;
     drv->cpu->stop_clk = 0;
+    rotation_reset(drv->drives[0]);
+    rotation_reset(drv->drives[1]);
 }
 
 /* called by drive_reset() (via machine_specific_reset()) */
@@ -202,6 +214,11 @@ void drivecpu_reset(diskunit_context_t *drv)
 {
     int preserve_monitor;
 
+    /* FIXME: we should not really mess with any cpu clock values from the UI
+     * thread; interrupt_trigger_reset() essentially is async because it sets
+     * IK_RESET.  All clock changing should happen in the emulation thread when
+     * it detects IK_RESET. For the drive that is above in cpu_reset().
+     */
     *(drv->clk_ptr) = 0;
     drivecpu_reset_clk(drv);
 
@@ -458,9 +475,12 @@ void drivecpu_execute(diskunit_context_t *drv, CLOCK clk_value)
 #define drivecpu_byte_ready() (drv->drives[0]->byte_ready_edge)
 
 #define cpu_reset() (cpu_reset)(drv)
+
+#if USE_MMU_TRANSLATE
 #define bank_limit (cpu->d_bank_limit)
 #define bank_start (cpu->d_bank_start)
 #define bank_base (cpu->d_bank_base)
+#endif
 
 #include "6510core.c"
     }

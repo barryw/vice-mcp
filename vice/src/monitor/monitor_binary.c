@@ -335,7 +335,8 @@ static unsigned char *write_string(uint8_t length, unsigned char *input, unsigne
 
 /*! \internal \brief Read 32bit little endian value from buffer to uint32 value */
 static uint32_t little_endian_to_uint32(unsigned char *input) {
-    return (input[3] << 24) + (input[2] << 16) + (input[1] << 8) + input[0];
+    return ((uint32_t)input[3] << 24) + ((uint32_t)input[2] << 16)
+           + ((uint32_t)input[1] << 8) + input[0];
 }
 
 /*! \internal \brief Read 16bit little endian value from buffer to uint16 value */
@@ -490,6 +491,7 @@ static void monitor_binary_response_register_info(uint32_t request_id, MEMSPACE 
     monitor_binary_response(response_size, e_MON_RESPONSE_REGISTER_INFO, e_MON_ERR_OK, request_id, response);
 
     lib_free(response);
+    lib_free(regs);
 }
 
 /*! \internal \brief called when the monitor is opened */
@@ -1231,6 +1233,7 @@ static void monitor_binary_process_registers_available(binary_command_t *command
 
     lib_free(response);
     lib_free(item_sizes);
+    lib_free(regs);
 }
 
 static void monitor_binary_screenshot_line_data(screenshot_t *screenshot, uint8_t *data,
