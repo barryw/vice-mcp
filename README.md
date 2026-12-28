@@ -488,9 +488,8 @@ files: `init.c`, `monitor/monitor.c` (step, pause and checkpoint holds),
 `main` is upstream VICE 3.11 (merged in from `upstream/main`) plus all MCP work;
 there is no separate MCP branch.
 
-The goal is to contribute this work back to the VICE project. Generated
-autotools files (`configure`, `Makefile.in`, …) are currently committed, so a
-raw diff against upstream is not yet ready to submit.
+This is an independent fork that merges in VICE releases. Generated autotools
+files (`configure`, `Makefile.in`, …) are committed.
 
 ## Tool Reference
 
