@@ -485,7 +485,7 @@ files: `init.c`, `monitor/monitor.c` (step, pause and checkpoint holds),
 `interrupt.c` (trap queue, interrupt state across snapshot loads),
 `mainc64cpu.c`, `joyport/`, `configure.ac` and `src/Makefile.am`.
 
-`main` is upstream VICE (merged in from `upstream/main`) plus all MCP work;
+`main` is upstream VICE 3.11 (merged in from `upstream/main`) plus all MCP work;
 there is no separate MCP branch.
 
 The goal is to contribute this work back to the VICE project. Generated
