@@ -2,6 +2,17 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v4.1.0](https://github.com/barryw/vice-mcp/compare/452d4dae7f6fc63772a9823e08815e2c5f78e482..v4.1.0) - 2026-12-28
+#### Features
+- update the emulator core to VICE 3.11 - ([6bb41eb](https://github.com/barryw/vice-mcp/commit/6bb41ebb90c3bed17e4e5b23fdcd94527c699a1b)) - Barry Walker, Claude Opus 5.6
+#### Bug Fixes
+- (**mcp**) read the test server's port from its socket - ([dd16f55](https://github.com/barryw/vice-mcp/commit/dd16f5524a427c438f810a9f490a858340770986)) - Barry Walker, Claude Opus 5.6
+- complete the opcode fetch tables from VICE 3.11 - ([85ac985](https://github.com/barryw/vice-mcp/commit/85ac9855ae76ea12383bdde7f4aaac02a22f3260)) - Barry Walker, Claude Opus 5.6
+#### Build
+- regenerate autotools output for VICE 3.11 - ([8a7d457](https://github.com/barryw/vice-mcp/commit/8a7d45714d19beeb8db6f1353971e32f2b30787f)) - Barry Walker, Claude Opus 5.6
+
+- - -
+
 ## [v4.0.3](https://github.com/barryw/vice-mcp/compare/daf6508412666da7111472a058575aa8dabe7c2a..v4.0.3) - 2026-12-28
 #### Bug Fixes
 - (**mcp**) count holds on every completed video frame - ([a6bc1f4](https://github.com/barryw/vice-mcp/commit/a6bc1f4072b1f9efe68968a4126f919605ed9b9b)) - smartyhall
