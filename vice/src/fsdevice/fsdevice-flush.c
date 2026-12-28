@@ -125,6 +125,11 @@ static int fsdevice_flush_mkdir(vdrive_t *vdrive, char *arg)
 
     DBG(("fsdevice_flush_mkdir '%s'\n", arg));
 
+    /* no name given */
+    if (arg == NULL || *arg == '\0') {
+        return CBMDOS_IPE_SYNTAX;
+    }
+
     /* get proper FS device path */
     prefix = fsdevice_get_path(vdrive->unit);
 
@@ -192,6 +197,11 @@ static int fsdevice_flush_rmdir(vdrive_t *vdrive, char *arg)
     char *path = util_concat(prefix, ARCHDEP_DIR_SEP_STR, arg, NULL);
 
     DBG(("fsdevice_flush_rmdir '%s'\n", arg));
+
+    /* no name given */
+    if (arg == NULL || *arg == '\0') {
+        return CBMDOS_IPE_SYNTAX;
+    }
 
     /* FIXME: rmdir() can set a lot of different errors codes, so this probably
      *        is a little naive
@@ -336,37 +346,37 @@ static void get4args(char *realarg, unsigned int *a1, unsigned int *a2, unsigned
         cmd++;
     }
     cmd = realarg;
-    while ((*cmd == ' ') && (cmd != 0)) {
+    while ((*cmd == ' ') && (*cmd != 0)) {
         cmd++;
     }
     if (a1) {
         *a1 = atoi(cmd);
     }
 
-    while ((*cmd != ' ') && (cmd != 0)) {
+    while ((*cmd != ' ') && (*cmd != 0)) {
         cmd++;
     }
-    while ((*cmd == ' ') && (cmd != 0)) {
+    while ((*cmd == ' ') && (*cmd != 0)) {
         cmd++;
     }
     if (a2) {
         *a2 = atoi(cmd);
     }
 
-    while ((*cmd != ' ') && (cmd != 0)) {
+    while ((*cmd != ' ') && (*cmd != 0)) {
         cmd++;
     }
-    while ((*cmd == ' ') && (cmd != 0)) {
+    while ((*cmd == ' ') && (*cmd != 0)) {
         cmd++;
     }
     if (a3) {
         *a3 = atoi(cmd);
     }
 
-    while ((*cmd != ' ') && (cmd != 0)) {
+    while ((*cmd != ' ') && (*cmd != 0)) {
         cmd++;
     }
-    while ((*cmd == ' ') && (cmd != 0)) {
+    while ((*cmd == ' ') && (*cmd != 0)) {
         cmd++;
     }
     if (a4) {
@@ -381,7 +391,18 @@ static unsigned int get_bamptr(unsigned int trk, unsigned int sec)
 
 static unsigned int get_bammask(unsigned int trk, unsigned int sec)
 {
-    return (((trk - 1) * FSDEVICE_SECTOR_MAX) + sec) & 7;
+    return 1U << ((((trk - 1) * FSDEVICE_SECTOR_MAX) + sec) & 7);
+}
+
+/* check if a track/sector fits into the fake bam */
+static int check_track_sector(unsigned int dnr, unsigned int trk, unsigned int sec)
+{
+    if (trk < 1 || trk > FSDEVICE_TRACK_MAX || sec >= FSDEVICE_SECTOR_MAX) {
+        fsdevice_dev[dnr].track = trk;
+        fsdevice_dev[dnr].sector = sec;
+        return CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
+    }
+    return CBMDOS_IPE_OK;
 }
 
 /* B-A - Block Allocate */
@@ -396,6 +417,11 @@ static int fsdevice_flush_ba(vdrive_t *vdrive, char *realarg)
     log_message(LOG_DEFAULT,
             "Fsdevice: Warning - B-A: %u %u %u (block access needs disk image)",
             drv, trk, sec);
+
+    err = check_track_sector(dnr, trk, sec);
+    if (err != CBMDOS_IPE_OK) {
+        return err;
+    }
 
     bamptr = get_bamptr(trk, sec);
     bammask = get_bammask(trk, sec);
@@ -433,11 +459,17 @@ static int fsdevice_flush_bf(vdrive_t *vdrive, char *realarg)
     unsigned int dnr = vdrive->unit - DRIVE_UNIT_MIN;
     unsigned int drv, trk, sec;
     unsigned int bamptr, bammask;
+    int err;
 
     get4args(realarg, &drv, &trk, &sec, NULL);
     log_message(LOG_DEFAULT,
             "Fsdevice: Warning - B-F: %u %u %u (block access needs disk image)",
             drv, trk, sec);
+
+    err = check_track_sector(dnr, trk, sec);
+    if (err != CBMDOS_IPE_OK) {
+        return err;
+    }
 
     bamptr = get_bamptr(trk, sec);
     bammask = get_bammask(trk, sec);
@@ -604,6 +636,11 @@ static int fsdevice_flush_position(vdrive_t *vdrive, char *buf, int length)
     DBG(("fsdevice_flush_position: secadr=%d  recno=%d  pos=%d\n", channel, recno, position));
     bufinfo = &fsdevice_dev[dnr].bufinfo[channel];
 
+    /* the channel must be open (e.g. not a closed REL file) */
+    if (bufinfo->fileio_info == NULL) {
+        return CBMDOS_IPE_NO_CHANNEL;
+    }
+
     return fsdevice_relative_switch_record(vdrive, bufinfo, recno, position);
 }
 
@@ -641,7 +678,7 @@ void fsdevice_flush(vdrive_t *vdrive, unsigned int secondary)
         if (fsdevice_dev[dnr].cmdbuf[2] == 'R') {
             er = vdrive_command_memory_read(vdrive, &fsdevice_dev[dnr].cmdbuf[5], addr, length);
             /* don't set status for M-R, return memory data */
-            length = fsdevice_dev[dnr].cmdbuf[5];
+            length = p->length;
             memcpy(fsdevice_dev[dnr].errorl, p->buffer, length + 1);
             fsdevice_dev[dnr].elen = length + 1;
             fsdevice_dev[dnr].eptr = 0;
@@ -822,7 +859,7 @@ void fsdevice_flush(vdrive_t *vdrive, unsigned int secondary)
     } else if (*cmd == 's' && arg != NULL) {
         /* FIXME: a comma seperated list of files is not handled at all */
         realname = fsdevice_expand_shortname(vdrive, realarg);
-        er = fsdevice_flush_scratch(vdrive, realarg);
+        er = fsdevice_flush_scratch(vdrive, realname);
         lib_free(realname);
     }
 

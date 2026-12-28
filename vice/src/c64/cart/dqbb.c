@@ -307,8 +307,6 @@ static int dqbb_deactivate(void)
     lib_free(dqbb_ram);
     dqbb_ram = NULL;
 
-    export_remove(&export_res);
-
     return 0;
 }
 
@@ -322,6 +320,7 @@ static int set_dqbb_enabled(int value, void *param)
         if (dqbb_deactivate() < 0) {
             return -1;
         }
+        export_remove(&export_res);
         io_source_unregister(dqbb_io1_list_item);
         dqbb_io1_list_item = NULL;
         dqbb_enabled = 0;
@@ -333,6 +332,9 @@ static int set_dqbb_enabled(int value, void *param)
             return -1;
         }
         if (dqbb_activate() < 0) {
+            export_remove(&export_res);
+            lib_free(dqbb_ram);
+            dqbb_ram = NULL;
             return -1;
         }
         dqbb_io1_list_item = io_source_register(&dqbb_io1_device);
@@ -499,6 +501,7 @@ void dqbb_reset(void)
     }
 }
 
+#if USE_MMU_TRANSLATE
 void dqbb_mmu_translate(unsigned int addr, uint8_t **base, int *start, int *limit)
 {
     /* FIXME: this doesn't incorporate the banking, nor C128 */
@@ -520,6 +523,7 @@ void dqbb_mmu_translate(unsigned int addr, uint8_t **base, int *start, int *limi
     *start = 0;
     *limit = 0;
 }
+#endif
 
 void dqbb_init_config(void)
 {

@@ -1387,6 +1387,24 @@ class TestAdvancedDebugging:
         assert 100000 <= elapsed < 100000 + 64
         mcp.call_tool("vice.execution.run")
 
+    @pytest.mark.stateful
+    def test_c128_fetches_opcodes_in_every_mmu_config(self, mcp):
+        """x128 runs code under MMU configurations $E0-$FF (it crashed)."""
+        if mcp.call_tool_result("vice.ping")["machine"] != "C128":
+            pytest.skip("needs x128")
+        mcp.call_tool_result("vice.execution.pause")
+        for config in range(0xE0, 0x100):
+            # SEI; LDA #config; STA $FF00; NOP; JMP *
+            mcp.call_tool_result("vice.memory.write", {
+                "address": "$0B00",
+                "data": [0x78, 0xA9, config, 0x8D, 0x00, 0xFF,
+                         0xEA, 0x4C, 0x07, 0x0B]})
+            mcp.call_tool_result("vice.registers.set",
+                                 {"register": "PC", "value": 0x0B00})
+            mcp.call_tool_result("vice.execution.step", {"count": 5})
+        mcp.call_tool_result("vice.ping")
+        mcp.call_tool_result("vice.machine.reset", {"mode": "hard"})
+
     def test_run_until_rejects_bad_cycles(self, mcp):
         """cycles must be an integer from 1 to 100000000."""
         for cycles in (0, -5, 100000001, 2.5, "1000"):

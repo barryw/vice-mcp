@@ -1616,6 +1616,9 @@ static int bcopy_cmd(int nargs, char **args)
     if (err < 0) {
         return err;
     }
+    if (err == CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR) {
+        return FD_BAD_TS;
+    }
     err = vdrive_write_sector(dst_vdrive, buffer, dst_trk, dst_sec);
     if (err < 0) {
         return err;
@@ -1871,6 +1874,9 @@ static int bpoke_cmd(int nargs, char **args)
     err = vdrive_read_sector(vdrive, buffer, track, sector);
     if (err < 0) {
         return err;
+    }
+    if (err == CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR) {
+        return FD_BAD_TS;
     }
 
     i = offset;
@@ -2244,7 +2250,12 @@ static int chain_cmd(int nargs, char **args)
         /* read sector data */
         err = vdrive_read_sector(vdrive, buffer, track, sector);
         if (err < 0) {
+            link_free(link);
             return err;
+        }
+        if (err == CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR) {
+            link_free(link);
+            return FD_BAD_TS;
         }
         track = buffer[0];
         sector = buffer[1];
@@ -3194,7 +3205,7 @@ static int extract_cmd_common(int nargs, char **args, int geos)
                 }
             }
         }
-        if (buf[0] && buf[1]) {
+        if (buf[0] != 0) {
             track = buf[0];
             sector = buf[1];
         } else {
@@ -4262,12 +4273,15 @@ int internal_read_geos_file(int unit, FILE* outf, char* src_name_ascii)
     return FD_OK;
 }
 
-/* find directory entry/slot for given file name, returns pointer to direntry */
+/* find directory entry/slot for given file name (may contain wildcards, as
+   in CBM DOS), copies the entry to slot; returns FD_BADNAME if there is no
+   such file */
 static int find_dir_entry(char *filename, int dnr, uint8_t *slot)
 {
     unsigned int track, sector;
     vdrive_t *floppy;
     uint8_t *buf, *str;
+    uint8_t *pattern;
     unsigned int channel = 2;
     link_t *visited = NULL;
 
@@ -4280,6 +4294,8 @@ static int find_dir_entry(char *filename, int dnr, uint8_t *slot)
                 dnr + DRIVE_UNIT_MIN);
         return FD_RDERR;
     }
+
+    pattern = cbmdos_dir_slot_create(filename, (unsigned int)strlen(filename));
 
     track = floppy->Dir_Track;
     sector = floppy->Dir_Sector;
@@ -4299,6 +4315,7 @@ static int find_dir_entry(char *filename, int dnr, uint8_t *slot)
         lib_free(str);
 
         if (res) {
+            lib_free(pattern);
             link_free(visited);
             return FD_RDERR;
         }
@@ -4310,33 +4327,29 @@ static int find_dir_entry(char *filename, int dnr, uint8_t *slot)
 
             if (file_type & CBMDOS_FT_CLOSED) {
                 uint8_t *file_name = buf + i + SLOT_NAME_OFFSET;
-                unsigned int len;
 
-                for (len = 0; len < IMAGE_CONTENTS_FILE_NAME_LEN; len++) {
-                    if (file_name[len] == 0xa0) {
-                        break;
-                    }
-                }
-                /* printf("search:%s name:%s type:%02x namelen:%d\n", filename, file_name, file_type, len); */
-                if (memcmp(filename, file_name, len) == 0) {
-                    /* printf("found! %s\n", file_name); */
+                /* match the whole name, as vdrive does when it opens the
+                   file later; a prefix is not enough */
+                if (cbmdos_parse_wildcard_compare(pattern, file_name) > 0) {
                     memcpy(slot, buf + i, SLOT_SIZE);
+                    lib_free(pattern);
                     link_free(visited);
                     vdrive_iec_close(floppy, channel);
                     return FD_OK;
                 }
             }
         }
-        if (buf[0] && buf[1]) {
+        if (buf[0] != 0) {
             track = buf[0];
             sector = buf[1];
         } else {
             break;
         }
     }
+    lib_free(pattern);
     link_free(visited);
     vdrive_iec_close(floppy, channel);
-    return FD_OK;
+    return FD_BADNAME;
 }
 
 
@@ -4422,6 +4435,13 @@ static int read_geos_cmd(int nargs, char **args)
     /* find the direntry for this file so we can determine the CBM file type */
     err_code = find_dir_entry(src_name_ascii, dev, slot);
     if (err_code) {
+        if (err_code == FD_BADNAME) {
+            fprintf(stderr,
+                    "cannot read `%s' on unit %d\n", src_name_ascii, unit);
+        }
+        lib_free(parse_cmd->parsecmd);
+        lib_free(parse_cmd);
+        lib_free(src_name_ascii);
         return err_code;
     }
     /* NOTE: the file structure is checked later in internal_read_geos_file(),

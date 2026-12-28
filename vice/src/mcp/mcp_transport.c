@@ -1507,6 +1507,7 @@ int mcp_transport_test_http_status(const char *method, const char *path,
 #else
     const union MHD_DaemonInfo *info;
     struct sockaddr_in sa;
+    socklen_t sa_len = sizeof(sa);
     struct timeval tv = { 2, 0 };
     char request[256];
     char reply[2048];
@@ -1523,9 +1524,13 @@ int mcp_transport_test_http_status(const char *method, const char *path,
         return -1;
     }
 
-    info = MHD_get_daemon_info(http_daemon, MHD_DAEMON_INFO_BIND_PORT);
+    /* Ask the socket for the port: with MHD_OPTION_SOCK_ADDR and port 0,
+     * MHD_DAEMON_INFO_BIND_PORT reports 0 on macOS (libmicrohttpd 1.0.11). */
+    memset(&sa, 0, sizeof(sa));
+    info = MHD_get_daemon_info(http_daemon, MHD_DAEMON_INFO_LISTEN_FD);
     fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (info == NULL || fd < 0) {
+    if (info == NULL || fd < 0
+        || getsockname(info->listen_fd, (struct sockaddr *)&sa, &sa_len) != 0) {
         if (fd >= 0) {
             close(fd);
         }
@@ -1533,10 +1538,6 @@ int mcp_transport_test_http_status(const char *method, const char *path,
         return -1;
     }
 
-    memset(&sa, 0, sizeof(sa));
-    sa.sin_family = AF_INET;
-    sa.sin_port = htons(info->port);
-    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
     snprintf(request, sizeof(request),

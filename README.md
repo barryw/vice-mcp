@@ -395,7 +395,7 @@ server (it checks the client's methods and schemas against the C sources):
 pytest tools/tests/test_resilient_client.py -v
 ```
 
-The protocol suite has 392 test cases (172 test methods in 24 test classes
+The protocol suite has 393 test cases (173 test methods in 24 test classes
 plus one module-level test, with parametrized schema checks for every
 advertised tool) covering the JSON-RPC protocol, tool schemas and parameter
 validation against a live VICE:
@@ -407,7 +407,7 @@ validation against a live VICE:
 # at a VICE of its own, not one you are using.
 VICE_MCP_PORT=6531 pytest tools/tests/test_mcp_protocol.py -v
 
-# Skip the test that needs a disk in unit 8 and the 47 that change
+# Skip the test that needs a disk in unit 8 and the 48 that change
 # emulator state
 pytest tools/tests/test_mcp_protocol.py -v -m "not stateful and not disk_required"
 ```
@@ -485,7 +485,7 @@ files: `init.c`, `monitor/monitor.c` (step, pause and checkpoint holds),
 `interrupt.c` (trap queue, interrupt state across snapshot loads),
 `mainc64cpu.c`, `joyport/`, `configure.ac` and `src/Makefile.am`.
 
-`main` is upstream VICE (merged in from `upstream/main`) plus all MCP work;
+`main` is upstream VICE 3.11 (merged in from `upstream/main`) plus all MCP work;
 there is no separate MCP branch.
 
 The goal is to contribute this work back to the VICE project. Generated
