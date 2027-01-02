@@ -45,7 +45,7 @@ without leaving your editor:
 - Capture screen states for documentation
 - Replay and analyze historical software
 
-## 62 Tools Across 14 Categories
+## 66 Tools Across 15 Categories
 
 Every tool publishes a JSON Schema for its arguments through `tools/list` and
 returns JSON-RPC errors with meaningful messages. The schemas describe the
@@ -55,7 +55,7 @@ its own parameters.
 `tools/list` publishes each name with `.` replaced by `_` (`vice.memory.read`
 is listed as `vice_memory_read`); both spellings are accepted when calling. It
 also lists the four protocol methods (`initialize`,
-`notifications/initialized`, `tools/list`, `tools/call`), so clients see 70
+`notifications/initialized`, `tools/list`, `tools/call`), so clients see 74
 entries.
 
 | Category | Tools | What They Do |
@@ -72,6 +72,7 @@ entries.
 | **Disk** | `vice.disk.attach` `vice.disk.detach` `vice.disk.list` `vice.disk.read_sector` | Mount D64/D71/D81 images, browse directories, read raw sectors |
 | **Machine** | `vice.machine.reset` `vice.machine.config.get` `vice.machine.config.set` `vice.autostart` | Hard/soft reset, integer resource control (warp, speed, model, control-port devices), program loading |
 | **Display** | `vice.display.screenshot` `vice.display.get_dimensions` | Screen capture to file or base64, display geometry |
+| **Video** | `vice.video.start_ffmpeg` `vice.video.start_zmbv` `vice.video.stop` `vice.video.status` | Start/stop movie recording via FFMPEG or ZMBV driver, report recording status |
 | **Input** | `vice.keyboard.type` `vice.keyboard.petscii` `vice.keyboard.key_press` `vice.keyboard.key_release` `vice.keyboard.restore` `vice.keyboard.matrix` `vice.keyboard.chord` `vice.joystick.set` `vice.joystick.tap` `vice.paddle.set` | Keyboard, joystick, and paddle input — text typing, individual keys, direct matrix, RESTORE/NMI |
 | **Debug** | `vice.disassemble` `vice.symbols.load` `vice.symbols.lookup` `vice.watch.add` `vice.backtrace` `vice.cycles.stopwatch` | Disassembly, symbol files, call stack, cycle-accurate timing |
 | **Snapshots** | `vice.snapshot.save` `vice.snapshot.load` `vice.snapshot.list` `vice.snapshot.delete` | Full emulator state save/restore/replace/delete with JSON metadata |
@@ -920,7 +921,7 @@ Capture a display. Reply: `status`, `format`, `display` (the chip captured:
 `return_base64` the image.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `display` | string | | `vicii` (40-column VIC-II) or `vdc` (x128's 80-column VDC). Default: the machine's main display, the VIC-II on x128. A display the machine lacks returns error -32602 |
+| `display` | string | | `vicii` (40-column VIC-II), `vdc` (x128's 80-column VDC), `vic` (VIC-20), `ted` (Plus/4), or `crtc` (PET/CBM-II). Default: the machine's main display, the VIC-II on x128. A display the machine lacks returns error -32602 |
 | `path` | string | unless `return_base64` | File to write. Omitted with `return_base64: true`: a temp file is used and deleted |
 | `format` | string | | `PNG` or `BMP` (lower case accepted). Default `PNG`, or `BMP` if VICE was built without libpng |
 | `return_base64` | boolean | | Also return the image as `base64`, `data_uri` and `size` (bytes) |
@@ -931,7 +932,57 @@ Get display dimensions. Returns `display` (as for `vice.display.screenshot`),
 `visible_width` and `visible_height`.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `display` | string | | `vicii` or `vdc`, as for `vice.display.screenshot` |
+| `display` | string | | `vicii` (40-column VIC-II), `vdc` (x128's 80-column VDC), `vic` (VIC-20), `ted` (Plus/4), or `crtc` (PET/CBM-II). Default: the machine's main display |
+
+---
+
+### Video
+
+#### `vice.video.start_ffmpeg`
+Start recording video+audio using the FFMPEG driver. Fails if recording is
+already in progress — call `vice.video.stop` first.
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | yes | File path to save the video recording |
+| `format` | string | | Container format (forward-compat; FFMPEG currently ignores unknown values) |
+| `audio_codec` | number | | Audio codec ID |
+| `video_codec` | number | | Video codec ID |
+| `audio_bitrate` | number | | Audio bitrate (FFMPEG only) |
+| `video_bitrate` | number | | Video bitrate (FFMPEG only) |
+| `halve_framerate` | boolean | | Record only every other frame (FFMPEG only) |
+| `display` | string | | `vicii` (40-column VIC-II), `vdc` (x128's 80-column VDC), `vic` (VIC-20), `ted` (Plus/4), or `crtc` (PET/CBM-II). Default: the machine's main display |
+
+Reply: `status`, `path`, `display`, `ffmpeg_version`.
+
+> **Headless note:** FFMPEG recording forks an external `ffmpeg` process and
+> pipes video frames to it. The `ffmpeg` binary must be installed (the tool
+> will refuse to start if it cannot be found). In headless builds
+> (e.g. `--enable-headlessui`), there is no GUI canvas to read frames
+> from, so ffmpeg exits immediately and no output file is produced.
+
+#### `vice.video.start_zmbv`
+Start recording video+audio using the ZMBV driver. Fails if recording is
+already in progress — call `vice.video.stop` first.
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | yes | File path to save the video recording |
+| `format` | string | | Container format (forward-compat; only `"avi"` currently has any effect) |
+| `audio_codec` | number | | Audio codec ID |
+| `video_codec` | number | | Video codec ID |
+| `display` | string | | `vicii` (40-column VIC-II), `vdc` (x128's 80-column VDC), `vic` (VIC-20), `ted` (Plus/4), or `crtc` (PET/CBM-II). Default: the machine's main display |
+
+Reply: `status`, `path`, `display`.
+
+#### `vice.video.stop`
+Stop video recording and close the file. No parameters. Returns an error if
+no recording is in progress.
+
+Reply: `status`, `action` (`"stopped"`).
+
+#### `vice.video.status`
+Report whether video recording is active. No parameters.
+
+Reply: `recording` (boolean).
 
 ---
 

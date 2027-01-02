@@ -322,8 +322,9 @@ cJSON* mcp_tool_tools_call(cJSON *params)
 static void mcp_add_display_prop(cJSON *props)
 {
     cJSON *prop = mcp_prop_string(
-        "Screen to read: 'vicii' (40-column VIC-II) or 'vdc' (x128's 80-column VDC). "
-        "Default: the machine's main screen, the VIC-II on x128. "
+        "Screen to read: 'vicii' (40-column VIC-II), 'vdc' (x128's 80-column VDC), "
+        "'vic' (VIC-20), 'ted' (Plus/4), or 'crtc' (PET/CBM-II). "
+        "Default: the machine's main screen. "
         "The response's display names the chip read: vicii, vdc, vic, ted or crtc");
     cJSON *values = cJSON_CreateArray();
 
@@ -334,6 +335,9 @@ static void mcp_add_display_prop(cJSON *props)
     }
     cJSON_AddItemToArray(values, cJSON_CreateString("vicii"));
     cJSON_AddItemToArray(values, cJSON_CreateString("vdc"));
+    cJSON_AddItemToArray(values, cJSON_CreateString("vic"));
+    cJSON_AddItemToArray(values, cJSON_CreateString("ted"));
+    cJSON_AddItemToArray(values, cJSON_CreateString("crtc"));
     cJSON_AddItemToObject(prop, "enum", values);
     cJSON_AddItemToObject(props, "display", prop);
 }
@@ -527,6 +531,37 @@ cJSON* mcp_tool_tools_list(cJSON *params)
             mcp_add_display_prop(props);
             /* No required params since path is optional when return_base64 is true */
             schema = mcp_schema_object(props, NULL);
+
+        } else if (strcmp(name, "vice.video.start_ffmpeg") == 0) {
+            props = cJSON_CreateObject();
+            cJSON_AddItemToObject(props, "path", mcp_prop_string("File path to save the video recording (required)"));
+            cJSON_AddItemToObject(props, "format", mcp_prop_string("Container format (forward-compat; FFMPEG currently ignores unknown values)"));
+            cJSON_AddItemToObject(props, "audio_codec", mcp_prop_number("Audio codec ID"));
+            cJSON_AddItemToObject(props, "video_codec", mcp_prop_number("Video codec ID"));
+            cJSON_AddItemToObject(props, "audio_bitrate", mcp_prop_number("Audio bitrate (FFMPEG only)"));
+            cJSON_AddItemToObject(props, "video_bitrate", mcp_prop_number("Video bitrate (FFMPEG only)"));
+            cJSON_AddItemToObject(props, "halve_framerate", mcp_prop_boolean("Record only every other frame (FFMPEG only)"));
+            mcp_add_display_prop(props);
+            required = cJSON_CreateArray();
+            cJSON_AddItemToArray(required, cJSON_CreateString("path"));
+            schema = mcp_schema_object(props, required);
+
+        } else if (strcmp(name, "vice.video.start_zmbv") == 0) {
+            props = cJSON_CreateObject();
+            cJSON_AddItemToObject(props, "path", mcp_prop_string("File path to save the video recording (required)"));
+            cJSON_AddItemToObject(props, "format", mcp_prop_string("Container format (forward-compat; only 'avi' currently has any effect)"));
+            cJSON_AddItemToObject(props, "audio_codec", mcp_prop_number("Audio codec ID"));
+            cJSON_AddItemToObject(props, "video_codec", mcp_prop_number("Video codec ID"));
+            mcp_add_display_prop(props);
+            required = cJSON_CreateArray();
+            cJSON_AddItemToArray(required, cJSON_CreateString("path"));
+            schema = mcp_schema_object(props, required);
+
+        } else if (strcmp(name, "vice.video.stop") == 0) {
+            schema = mcp_schema_empty();
+
+        } else if (strcmp(name, "vice.video.status") == 0) {
+            schema = mcp_schema_empty();
 
         } else if (strcmp(name, "vice.execution.step") == 0) {
             props = cJSON_CreateObject();

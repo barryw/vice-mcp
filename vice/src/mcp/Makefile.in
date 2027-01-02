@@ -115,7 +115,7 @@ libmcp_a_RANLIB = $(RANLIB)
 libmcp_a_LIBADD =
 am__libmcp_a_SOURCES_DIST = mcp_server.c mcp_server.h mcp_transport.c \
 	mcp_transport.h mcp_tools.c mcp_tools.h mcp_tools_internal.h \
-	mcp_tools_helpers.c mcp_tools_display.c mcp_tools_disk.c \
+	mcp_tools_helpers.c mcp_tools_display.c mcp_tools_video.c mcp_tools_disk.c \
 	mcp_tools_snapshot.c mcp_tools_input.c mcp_tools_execution.c \
 	mcp_tools_memory.c mcp_tools_debug.c mcp_tools_chipstate.c \
 	mcp_tools_checkpoint.c mcp_tools_coverage.c \
@@ -129,6 +129,7 @@ am__libmcp_a_SOURCES_DIST = mcp_server.c mcp_server.h mcp_transport.c \
 @HAVE_MCP_SERVER_TRUE@	libmcp_a-mcp_tools.$(OBJEXT) \
 @HAVE_MCP_SERVER_TRUE@	libmcp_a-mcp_tools_helpers.$(OBJEXT) \
 @HAVE_MCP_SERVER_TRUE@	libmcp_a-mcp_tools_display.$(OBJEXT) \
+@HAVE_MCP_SERVER_TRUE@	libmcp_a-mcp_tools_video.$(OBJEXT) \
 @HAVE_MCP_SERVER_TRUE@	libmcp_a-mcp_tools_disk.$(OBJEXT) \
 @HAVE_MCP_SERVER_TRUE@	libmcp_a-mcp_tools_snapshot.$(OBJEXT) \
 @HAVE_MCP_SERVER_TRUE@	libmcp_a-mcp_tools_input.$(OBJEXT) \
@@ -167,6 +168,7 @@ am__depfiles_remade = ./$(DEPDIR)/libmcp_a-cJSON.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_debug.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_disk.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_display.Po \
+	./$(DEPDIR)/libmcp_a-mcp_tools_video.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_execution.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_helpers.Po \
 	./$(DEPDIR)/libmcp_a-mcp_tools_input.Po \
@@ -484,6 +486,7 @@ AM_CFLAGS = @VICE_CFLAGS@
 @HAVE_MCP_SERVER_TRUE@    mcp_tools_internal.h \
 @HAVE_MCP_SERVER_TRUE@    mcp_tools_helpers.c \
 @HAVE_MCP_SERVER_TRUE@    mcp_tools_display.c \
+@HAVE_MCP_SERVER_TRUE@    mcp_tools_video.c \
 @HAVE_MCP_SERVER_TRUE@    mcp_tools_disk.c \
 @HAVE_MCP_SERVER_TRUE@    mcp_tools_snapshot.c \
 @HAVE_MCP_SERVER_TRUE@    mcp_tools_input.c \
@@ -657,6 +660,20 @@ libmcp_a-mcp_tools_display.obj: mcp_tools_display.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='mcp_tools_display.c' object='libmcp_a-mcp_tools_display.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libmcp_a_CFLAGS) $(CFLAGS) -c -o libmcp_a-mcp_tools_display.obj `if test -f 'mcp_tools_display.c'; then $(CYGPATH_W) 'mcp_tools_display.c'; else $(CYGPATH_W) '$(srcdir)/mcp_tools_display.c'; fi`
+
+libmcp_a-mcp_tools_video.o: mcp_tools_video.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libmcp_a_CFLAGS) $(CFLAGS) -MT libmcp_a-mcp_tools_video.o -MD -MP -MF $(DEPDIR)/libmcp_a-mcp_tools_video.Tpo -c -o libmcp_a-mcp_tools_video.o `test -f 'mcp_tools_video.c' || echo '$(srcdir)/'`mcp_tools_video.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libmcp_a-mcp_tools_video.Tpo $(DEPDIR)/libmcp_a-mcp_tools_video.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='mcp_tools_video.c' object='libmcp_a-mcp_tools_video.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libmcp_a_CFLAGS) $(CFLAGS) -c -o libmcp_a-mcp_tools_video.o `test -f 'mcp_tools_video.c' || echo '$(srcdir)/'`mcp_tools_video.c
+
+libmcp_a-mcp_tools_video.obj: mcp_tools_video.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libmcp_a_CFLAGS) $(CFLAGS) -MT libmcp_a-mcp_tools_video.obj -MD -MP -MF $(DEPDIR)/libmcp_a-mcp_tools_video.Tpo -c -o libmcp_a-mcp_tools_video.obj `if test -f 'mcp_tools_video.c'; then $(CYGPATH_W) 'mcp_tools_video.c'; else $(CYGPATH_W) '$(srcdir)/mcp_tools_video.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libmcp_a-mcp_tools_video.Tpo $(DEPDIR)/libmcp_a-mcp_tools_video.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='mcp_tools_video.c' object='libmcp_a-mcp_tools_video.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libmcp_a_CFLAGS) $(CFLAGS) -c -o libmcp_a-mcp_tools_video.obj `if test -f 'mcp_tools_video.c'; then $(CYGPATH_W) 'mcp_tools_video.c'; else $(CYGPATH_W) '$(srcdir)/mcp_tools_video.c'; fi`
 
 libmcp_a-mcp_tools_disk.o: mcp_tools_disk.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libmcp_a_CFLAGS) $(CFLAGS) -MT libmcp_a-mcp_tools_disk.o -MD -MP -MF $(DEPDIR)/libmcp_a-mcp_tools_disk.Tpo -c -o libmcp_a-mcp_tools_disk.o `test -f 'mcp_tools_disk.c' || echo '$(srcdir)/'`mcp_tools_disk.c
