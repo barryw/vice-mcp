@@ -173,6 +173,9 @@ extern cJSON *mcp_tool_machine_reset(cJSON *params);
  * ------------------------------------------------------------------------- */
 /* (All declared in mcp_tools.h already) */
 
+/* Display selection helper (mcp_tools_display.c) */
+extern int mcp_display_select(cJSON *params, const char **used, const char **error);
+
 /* -------------------------------------------------------------------------
  * Handler prototypes - Input (mcp_tools_input.c)
  * ------------------------------------------------------------------------- */

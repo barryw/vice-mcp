@@ -194,6 +194,12 @@ extern cJSON* mcp_tool_coverage_read(cJSON *params);
 extern cJSON* mcp_tool_machine_config_get(cJSON *params);
 extern cJSON* mcp_tool_machine_config_set(cJSON *params);
 
+/* Tool handlers - Video Recording */
+extern cJSON* mcp_tool_video_start_ffmpeg(cJSON *params);
+extern cJSON* mcp_tool_video_start_zmbv(cJSON *params);
+extern cJSON* mcp_tool_video_stop(cJSON *params);
+extern cJSON* mcp_tool_video_status(cJSON *params);
+
 /* Tool handlers - Phase 5.5: Sprite Inspect */
 extern cJSON* mcp_tool_sprite_inspect(cJSON *params);
 

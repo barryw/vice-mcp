@@ -19,6 +19,7 @@ Run with:
 import base64
 import json
 import os
+import shutil
 import time
 
 import pytest
@@ -1095,6 +1096,215 @@ class TestDisplay:
             assert error["code"] == ERROR_INVALID_PARAMS
         error = mcp.call_tool_error("vice.display.screenshot",
                                     {"display": "vic", "return_base64": True})
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+
+# ---------------------------------------------------------------------------
+# Test: Video Recording
+# ---------------------------------------------------------------------------
+
+class TestVideo:
+    """Tests for vice.video.start_ffmpeg, start_zmbv, stop, status."""
+
+    def test_video_tools_listed(self, mcp, tools_list):
+        """All four video tools appear in tools/list with schemas."""
+        names = [t["name"] for t in tools_list]
+        assert "vice_video_start_ffmpeg" in names
+        assert "vice_video_start_zmbv" in names
+        assert "vice_video_stop" in names
+        assert "vice_video_status" in names
+
+        ffmpeg = next(t for t in tools_list if t["name"] == "vice_video_start_ffmpeg")
+        assert "path" in ffmpeg["inputSchema"]["properties"]
+        assert "path" in ffmpeg["inputSchema"]["required"]
+        assert "audio_bitrate" in ffmpeg["inputSchema"]["properties"]
+        assert "halve_framerate" in ffmpeg["inputSchema"]["properties"]
+
+        zmbv = next(t for t in tools_list if t["name"] == "vice_video_start_zmbv")
+        assert "path" in zmbv["inputSchema"]["properties"]
+        assert "path" in zmbv["inputSchema"]["required"]
+        assert "audio_bitrate" not in zmbv["inputSchema"]["properties"]
+        assert "halve_framerate" not in zmbv["inputSchema"]["properties"]
+
+        stop = next(t for t in tools_list if t["name"] == "vice_video_stop")
+        assert stop["inputSchema"] == {} or "properties" not in stop["inputSchema"]
+
+        status = next(t for t in tools_list if t["name"] == "vice_video_status")
+        assert status["inputSchema"] == {} or "properties" not in status["inputSchema"]
+
+    def test_video_status_initial(self, mcp):
+        """status reports not recording when nothing is recording."""
+        result = mcp.call_tool_result("vice.video.status")
+        assert result["recording"] is False
+
+    @pytest.mark.stateful
+    def test_start_stop_zmbv(self, mcp, tmp_path):
+        """start_zmbv then stop works end-to-end, creating a video file."""
+        path = str(tmp_path / "test_zmbv.avi")
+        result = mcp.call_tool_result("vice.video.start_zmbv", {
+            "path": path,
+        })
+        assert result.get("status") == "ok"
+        assert result.get("path") == path
+
+        status = mcp.call_tool_result("vice.video.status")
+        assert status["recording"] is True
+
+        stopped = mcp.call_tool_result("vice.video.stop")
+        assert stopped.get("status") == "ok"
+
+        status = mcp.call_tool_result("vice.video.status")
+        assert status["recording"] is False
+
+        # ZMBV encoder is in-source, so a file should exist after recording
+        assert os.path.exists(path), f"Expected ZMBV output file at {path}"
+        assert os.path.getsize(path) > 0, f"ZMBV output file at {path} is empty"
+
+    @pytest.mark.stateful
+    def test_start_stop_ffmpeg(self, mcp, tmp_path):
+        """start_ffmpeg then stop works end-to-end when ffmpeg is installed.
+
+        Note: In headless CI environments, ffmpeg is not installed and there is
+        no GUI canvas to read frames from, so ffmpeg exits immediately and no
+        output file is produced. This test verifies that start_ffmpeg accepts
+        the parameters and returns success when ffmpeg is available; file
+        creation itself requires a GUI build of VICE.
+        """
+        if not shutil.which("ffmpeg"):
+            pytest.skip("ffmpeg not installed; cannot test ffmpeg recording")
+
+        path = str(tmp_path / "test_ffmpeg.mp4")
+        result = mcp.call_tool_result("vice.video.start_ffmpeg", {
+            "path": path,
+            "format": "mp4",
+            "audio_codec": 2,
+            "video_codec": 1,
+            "audio_bitrate": 128000,
+            "video_bitrate": 1000000,
+            "halve_framerate": False,
+        })
+        assert result.get("status") == "ok"
+        assert result.get("path") == path
+        # ffmpeg_version should be present and non-empty
+        assert "ffmpeg_version" in result
+        assert result["ffmpeg_version"] is not None
+        assert len(result["ffmpeg_version"]) > 0
+
+        status = mcp.call_tool_result("vice.video.status")
+        assert status["recording"] is True
+
+        stopped = mcp.call_tool_result("vice.video.stop")
+        assert stopped.get("status") == "ok"
+
+        status = mcp.call_tool_result("vice.video.status")
+        assert status["recording"] is False
+
+    @pytest.mark.stateful
+    def test_start_stop_ffmpeg_without_ffmpeg(self, mcp, tmp_path):
+        """start_ffmpeg fails when ffmpeg binary is not installed.
+
+        The version check verifies the ffmpeg binary is present and executable
+        before recording starts, so a missing ffmpeg causes an immediate error.
+        """
+        if shutil.which("ffmpeg"):
+            pytest.skip("ffmpeg is installed; cannot test missing-binary behavior")
+
+        path = str(tmp_path / "test_ffmpeg.mp4")
+        error = mcp.call_tool_error("vice.video.start_ffmpeg", {
+            "path": path,
+        })
+        assert error["code"] == ERROR_INTERNAL_ERROR
+
+        # Recording is not active
+        status = mcp.call_tool_result("vice.video.status")
+        assert status["recording"] is False
+
+    @pytest.mark.stateful
+    def test_double_start_rejected(self, mcp, tmp_path):
+        """Starting a second recording without stopping should fail."""
+        path1 = str(tmp_path / "first.avi")
+        path2 = str(tmp_path / "second.avi")
+
+        mcp.call_tool_result("vice.video.start_zmbv", {"path": path1})
+        error = mcp.call_tool_error("vice.video.start_ffmpeg", {
+            "path": path2,
+        })
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+        # Clean up
+        mcp.call_tool_result("vice.video.stop")
+
+    def test_start_missing_path(self, mcp):
+        """start without path should fail."""
+        error = mcp.call_tool_error("vice.video.start_zmbv", {})
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+        error = mcp.call_tool_error("vice.video.start_ffmpeg", {})
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+    def test_start_zmbv_invalid_display(self, mcp, tmp_path):
+        """start_zmbv with an unsupported display value returns error."""
+        path = str(tmp_path / "test_bad.avi")
+        error = mcp.call_tool_error("vice.video.start_zmbv", {
+            "path": path,
+            "display": "invalid",
+        })
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+        error = mcp.call_tool_error("vice.video.start_ffmpeg", {
+            "path": path,
+            "display": "invalid",
+        })
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+    def test_stop_when_not_recording(self, mcp):
+        """stop with no active recording returns error, consistent with
+        snapshot_delete and checkpoint_delete rejecting non-existent resources."""
+        error = mcp.call_tool_error("vice.video.stop", {})
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+    @pytest.mark.stateful
+    def test_start_zmbv_with_parameters(self, mcp, tmp_path):
+        """start_zmbv accepts format, audio_codec, and video_codec without error."""
+        path = str(tmp_path / "test_params.avi")
+        result = mcp.call_tool_result("vice.video.start_zmbv", {
+            "path": path,
+            "format": "avi",
+            "audio_codec": 1,
+            "video_codec": 1,
+        })
+        assert result.get("status") == "ok"
+
+        mcp.call_tool_result("vice.video.stop", {})
+
+    @pytest.mark.stateful
+    def test_display_vic_rejected_on_c64(self, mcp, tmp_path):
+        """vic display is rejected on C64 (only VIC-20 has a VIC)."""
+        path = str(tmp_path / "test.avi")
+        error = mcp.call_tool_error("vice.video.start_zmbv", {
+            "path": path,
+            "display": "vic",
+        })
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+    @pytest.mark.stateful
+    def test_display_ted_rejected_on_c64(self, mcp, tmp_path):
+        """ted display is rejected on C64 (only Plus/4 has a TED)."""
+        path = str(tmp_path / "test.avi")
+        error = mcp.call_tool_error("vice.video.start_zmbv", {
+            "path": path,
+            "display": "ted",
+        })
+        assert error["code"] == ERROR_INVALID_PARAMS
+
+    @pytest.mark.stateful
+    def test_display_crtc_rejected_on_c64(self, mcp, tmp_path):
+        """crtc display is rejected on C64 (only PET/CBM-II has a CRTC)."""
+        path = str(tmp_path / "test.avi")
+        error = mcp.call_tool_error("vice.video.start_zmbv", {
+            "path": path,
+            "display": "crtc",
+        })
         assert error["code"] == ERROR_INVALID_PARAMS
 
 

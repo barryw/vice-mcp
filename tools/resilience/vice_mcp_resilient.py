@@ -1834,8 +1834,9 @@ class ViceMCPClient:
         return_base64 : bool
             If True, return the image as base64 instead of saving to file.
         display : str, optional
-            "vicii" (40-column VIC-II) or "vdc" (x128's 80-column VDC).
-            Default: the machine's main screen, the VIC-II on x128.
+            "vicii" (40-column VIC-II), "vdc" (x128's 80-column VDC), "vic"
+            (VIC-20), "ted" (Plus/4), or "crtc" (PET/CBM-II).
+            Default: the machine's main screen.
         """
         args: Dict[str, Any] = {}
         if path is not None:
@@ -1854,7 +1855,7 @@ class ViceMCPClient:
         Parameters
         ----------
         display : str, optional
-            "vicii" or "vdc", as for display_screenshot.
+            "vicii", "vdc", "vic", "ted", or "crtc", as for display_screenshot.
         """
         args: Dict[str, Any] = {}
         if display is not None:

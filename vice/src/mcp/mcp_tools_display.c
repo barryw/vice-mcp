@@ -84,13 +84,14 @@ char *mcp_base64_encode(const uint8_t *data, size_t input_length, size_t *output
     return encoded;
 }
 
-/* Which screen a display tool reads: "vicii", the 40-column VIC-II (x128's
- * canvas 1, the only canvas of the other machines that have one), "vdc",
- * x128's 80-column VDC (canvas 0), or, with no display given, the machine's
- * main screen: x128's VIC-II, canvas 0 elsewhere. Returns the canvas number
- * and sets *used to the name of the screen's chip; or returns -1 with
+/* Which screen a display tool reads: "vicii" (40-column VIC-II; x128's
+ * canvas 1, the only canvas of other VIC-II machines), "vdc" (x128's
+ * 80-column VDC, canvas 0), "vic" (VIC-20), "ted" (Plus/4), "crtc"
+ * (PET/CBM-II), or, with no display given, the machine's main screen
+ * (x128's VIC-II, canvas 0 elsewhere). Returns the canvas number and
+ * sets *used to the name of the screen's chip; or returns -1 with
  * *error set. */
-static int mcp_display_select(cJSON *params, const char **used, const char **error)
+int mcp_display_select(cJSON *params, const char **used, const char **error)
 {
     cJSON *item = cJSON_GetObjectItem(params, "display");
     int c128 = (machine_class == VICE_MACHINE_C128);
@@ -132,7 +133,31 @@ static int mcp_display_select(cJSON *params, const char **used, const char **err
         *used = "vicii";
         return c128 ? 1 : 0;
     }
-    *error = "display must be \"vicii\" or \"vdc\"";
+    if (cJSON_IsString(item) && strcmp(item->valuestring, "vic") == 0) {
+        if (machine_class != VICE_MACHINE_VIC20) {
+            *error = "display \"vic\" is not available: only VIC-20 has a VIC";
+            return -1;
+        }
+        *used = "vic";
+        return 0;
+    }
+    if (cJSON_IsString(item) && strcmp(item->valuestring, "ted") == 0) {
+        if (machine_class != VICE_MACHINE_PLUS4) {
+            *error = "display \"ted\" is not available: only Plus/4 has a TED";
+            return -1;
+        }
+        *used = "ted";
+        return 0;
+    }
+    if (cJSON_IsString(item) && strcmp(item->valuestring, "crtc") == 0) {
+        if (machine_class != VICE_MACHINE_PET && machine_class != VICE_MACHINE_CBM6x0) {
+            *error = "display \"crtc\" is not available: only PET/CBM-II has a CRTC";
+            return -1;
+        }
+        *used = "crtc";
+        return 0;
+    }
+    *error = "display must be \"vicii\", \"vdc\", \"vic\", \"ted\", or \"crtc\"";
     return -1;
 }
 
