@@ -100,6 +100,12 @@ const mcp_tool_t tool_registry[] = {
     { "vice.display.screenshot", "Capture screenshot of the VIC-II or, on x128, the VDC (to file or base64)", mcp_tool_display_screenshot },
     { "vice.display.get_dimensions", "Get the dimensions of the VIC-II or, on x128, the VDC display", mcp_tool_display_get_dimensions },
 
+    /* Video Recording */
+    { "vice.video.start_ffmpeg", "Start recording video+audio using the FFMPEG driver. Requires the ffmpeg binary to be installed. In headless builds, ffmpeg exits immediately because there is no GUI canvas to read frames from, so no output file is produced.", mcp_tool_video_start_ffmpeg },
+    { "vice.video.start_zmbv", "Start recording video+audio with the ZMBV driver", mcp_tool_video_start_zmbv },
+    { "vice.video.stop", "Stop video recording", mcp_tool_video_stop },
+    { "vice.video.status", "Report whether video recording is active", mcp_tool_video_status },
+
     /* Phase 3.1: Input Control */
     { "vice.keyboard.type", "Type text (uppercase ASCII displays as uppercase on C64 by default)", mcp_tool_keyboard_type },
     { "vice.keyboard.petscii", "Feed exact PETSCII bytes into the KERNAL keyboard buffer", mcp_tool_keyboard_petscii },
